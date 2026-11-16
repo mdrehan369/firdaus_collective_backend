@@ -9,12 +9,20 @@ import com.firdauscollective.backend.dtos.subcategory.CreateSubCategoryRequest;
 import com.firdauscollective.backend.dtos.subcategory.SubCategoryResponse;
 import com.firdauscollective.backend.services.CategoryService;
 import com.firdauscollective.backend.utils.ApiResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/categories")
+@Tag(name = "Admin - Categories", description = "Category and subcategory management endpoints")
 public class CategoryController {
     private final CategoryService categoryService;
 
@@ -22,32 +30,119 @@ public class CategoryController {
         this.categoryService = categoryService;
     }
 
+    @Operation(
+            operationId = "createCategory",
+            summary = "Create a category",
+            description = "Creates a category after normalizing the name to lowercase. Category names are unique."
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Category created"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "Invalid request body",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "409",
+                    description = "Category name already exists",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class)))
+    })
     @PostMapping
     public ApiResponse<CategoryResponse> createCategory(@Valid @RequestBody CreateCategoryRequest request) {
         CategoryResponse created = this.categoryService.createCategory(request);
         return new ApiResponse<>(HttpStatus.CREATED, "Category created successfully!", created);
     }
 
+    @Operation(
+            operationId = "getCategories",
+            summary = "List categories",
+            description = "Returns a paginated, searchable list of categories ordered by the requested sort field."
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Categories fetched successfully")
+    })
     @GetMapping
-    public ApiResponse<PagedResponse<CategoryResponse>> getCategories(@ModelAttribute PaginationRequest paginationRequest) {
+    public ApiResponse<PagedResponse<CategoryResponse>> getCategories(@ParameterObject @ModelAttribute PaginationRequest paginationRequest) {
         PagedResponse<CategoryResponse> responses = this.categoryService.getCategories(paginationRequest);
         return new ApiResponse<>(HttpStatus.OK, "Fetched!", responses);
     }
 
+    @Operation(
+            operationId = "updateCategory",
+            summary = "Update a category",
+            description = "Renames a category. A blank name leaves the category unchanged."
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Category updated"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "Invalid request body",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "404",
+                    description = "Category not found",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "409",
+                    description = "Category name already exists",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class)))
+    })
     @PatchMapping("/{categoryId}")
-    public ApiResponse<CategoryResponse> updateCategory(@PathVariable int categoryId, @Valid @RequestBody UpdateCategoryRequest request) {
+    public ApiResponse<CategoryResponse> updateCategory(
+            @Parameter(name = "categoryId", description = "Category identifier", example = "1", required = true)
+            @PathVariable int categoryId,
+            @Valid @RequestBody UpdateCategoryRequest request) {
         CategoryResponse response = this.categoryService.updateCategory(categoryId, request);
         return new ApiResponse<>(HttpStatus.OK, "Updated!", response);
     }
 
+    @Operation(
+            operationId = "deleteCategory",
+            summary = "Delete a category",
+            description = "Deletes a category and its subcategories by ID."
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "204",
+                    description = "Category deleted",
+                    content = @Content),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "404",
+                    description = "Category not found",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class)))
+    })
     @DeleteMapping("/{categoryId}")
-    public ApiResponse deleteCategory(@PathVariable int categoryId) {
+    public ApiResponse deleteCategory(
+            @Parameter(name = "categoryId", description = "Category identifier", example = "1", required = true)
+            @PathVariable int categoryId) {
         this.categoryService.deleteCategory(categoryId);
         return new ApiResponse<>(HttpStatus.NO_CONTENT, "Deleted!", null);
     }
 
+    @Operation(
+            operationId = "createSubCategory",
+            summary = "Create a subcategory",
+            description = "Creates a subcategory under an existing category. Names are unique within a category."
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Subcategory created"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "Invalid request body",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "404",
+                    description = "Category not found",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "409",
+                    description = "Subcategory name already exists in this category",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class)))
+    })
     @PostMapping("/{categoryId}/subcategories")
-    public ApiResponse<SubCategoryResponse> createSubCategory(@PathVariable int categoryId, @Valid @RequestBody CreateSubCategoryRequest request) {
+    public ApiResponse<SubCategoryResponse> createSubCategory(
+            @Parameter(name = "categoryId", description = "Category identifier", example = "1", required = true)
+            @PathVariable int categoryId,
+            @Valid @RequestBody CreateSubCategoryRequest request) {
         SubCategoryResponse created = this.categoryService.createSubCategory(categoryId, request);
         return new ApiResponse<>(HttpStatus.CREATED, "Created sub category successfully!", created);
     }

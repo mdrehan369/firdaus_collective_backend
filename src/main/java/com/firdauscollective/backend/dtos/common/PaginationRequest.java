@@ -1,21 +1,28 @@
 package com.firdauscollective.backend.dtos.common;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
 import java.util.Set;
 
+@Schema(description = "Sort direction")
 enum SortOrder {
     ASC,
     DESC
 }
 
 public record PaginationRequest(
+        @Schema(description = "Page number (1-based)", example = "1", defaultValue = "1", minimum = "1")
         Integer page,
+        @Schema(description = "Page size", example = "10", defaultValue = "10", minimum = "1", maximum = "100")
         Integer limit,
+        @Schema(description = "Case-insensitive name search", example = "cof")
         String search,
+        @Schema(description = "Sort field", example = "createdAt", allowableValues = {"name", "createdAt"})
         String sortBy,
+        @Schema(description = "Sort direction", example = "DESC", defaultValue = "DESC")
         SortOrder sortOrder
 ) {
     public PaginationRequest {
@@ -29,9 +36,9 @@ public record PaginationRequest(
     }
 
     public Pageable toPageable(Set<String> allowedSortFields, String defaultSortField) {
-        String field = this.sortBy;
+        String field = defaultSortField;
         if(allowedSortFields.contains(this.sortBy))
-            field = defaultSortField;
+            field = this.sortBy;
 
         Sort.Direction direction = Sort.Direction.fromString(this.sortOrder.toString());
         return PageRequest.of(this.page-1, this.limit, Sort.by(direction, field));
