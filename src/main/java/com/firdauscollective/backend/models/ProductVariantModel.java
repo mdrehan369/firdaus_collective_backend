@@ -1,5 +1,6 @@
 package com.firdauscollective.backend.models;
 
+import com.firdauscollective.backend.utils.enums.ProductSizeUnit;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotNull;
@@ -12,11 +13,6 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
-
-enum ProductSizeUnit {
-    INCH,
-    CM
-}
 
 @Getter
 @NoArgsConstructor
@@ -80,4 +76,12 @@ public class ProductVariantModel {
         return (size == null && unit == null) || (size != null && unit != null);
     }
 
+    public ProductVariantModel(ProductSizeUnit unit, Integer weight, Integer comparePrice, Integer price, Float size, Integer stock) {
+        this.unit = unit;
+        this.weight = weight;
+        this.comparePrice = comparePrice;
+        this.price = price;
+        this.size = size;
+        this.stock = stock;
+    }
 }

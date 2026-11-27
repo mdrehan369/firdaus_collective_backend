@@ -52,8 +52,9 @@ public class ProductModel {
     private Boolean isPublished = true;
 
     @Setter
+    @Size(max = 2000, message = "Details must be at most 2000 characters")
     @NotBlank(message = "Product details are required")
-    @Column(columnDefinition = "TEXT", nullable = false)
+    @Column(columnDefinition = "TEXT", nullable = false, length = 2000)
     private String details;
 
     // paise
@@ -88,7 +89,7 @@ public class ProductModel {
     @Setter
     @Valid
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
-    private List<AssetModel> assets = new ArrayList<>();
+    private List<ProductAssetModel> productAssets = new ArrayList<>();
 
     @CreationTimestamp
     @Column(nullable = false, name = "created_at", updatable = false)
@@ -97,5 +98,21 @@ public class ProductModel {
     @UpdateTimestamp
     @Column(nullable = false, name = "updated_at")
     private LocalDateTime updatedAt;
+
+
+    public void addVariant(ProductVariantModel pv) {
+        this.productVariants.add(pv);
+        pv.setProduct(this);
+    }
+
+    public void addColor(ProductColorModel pc) {
+        this.productColors.add(pc);
+        pc.setProduct(this);
+    }
+
+    public void addProductAsset(ProductAssetModel pa) {
+        this.productAssets.add(pa);
+        pa.setProduct(this);
+    }
 
 }

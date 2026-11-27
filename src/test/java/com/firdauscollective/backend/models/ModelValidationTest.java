@@ -1,5 +1,7 @@
 package com.firdauscollective.backend.models;
 
+import com.firdauscollective.backend.utils.enums.AssetType;
+import com.firdauscollective.backend.utils.enums.ProductSizeUnit;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -120,7 +122,6 @@ class ModelValidationTest {
     @Test
     void assetRequiresUrlFileIdAndType() {
         AssetModel asset = new AssetModel();
-        asset.setProduct(validProduct());
         asset.setUrl(" ");
         asset.setFileId(null);
         asset.setAssetType(null);
@@ -132,11 +133,9 @@ class ModelValidationTest {
     @Test
     void validAssetPassesValidation() {
         AssetModel asset = new AssetModel();
-        asset.setProduct(validProduct());
         asset.setUrl("https://example.com/image.jpg");
         asset.setFileId("file-1");
         asset.setAssetType(AssetType.IMAGE);
-        asset.setAltText("Product image");
 
         assertThat(validator.validate(asset)).isEmpty();
     }
@@ -160,6 +159,33 @@ class ModelValidationTest {
         color.setLabel("White");
 
         assertThat(validator.validate(color)).isEmpty();
+    }
+
+    @Test
+    void productAssetRequiresProductAssetAndPrimaryFlag() {
+        ProductAssetModel productAsset = new ProductAssetModel();
+        productAsset.setIsPrimary(null);
+
+        assertThat(validator.validate(productAsset)).extracting(ConstraintViolation::getMessage)
+                .contains("isPrimary is required!", "Product is required", "Asset is required");
+    }
+
+    @Test
+    void validProductAssetPassesValidation() {
+        ProductAssetModel productAsset = new ProductAssetModel();
+        productAsset.setProduct(validProduct());
+        productAsset.setAsset(validAsset());
+        productAsset.setIsPrimary(true);
+
+        assertThat(validator.validate(productAsset)).isEmpty();
+    }
+
+    private AssetModel validAsset() {
+        AssetModel asset = new AssetModel();
+        asset.setUrl("https://example.com/image.jpg");
+        asset.setFileId("file-1");
+        asset.setAssetType(AssetType.IMAGE);
+        return asset;
     }
 
     private ProductModel validProduct() {
