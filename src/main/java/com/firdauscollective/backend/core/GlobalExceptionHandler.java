@@ -1,9 +1,12 @@
 package com.firdauscollective.backend.core;
 
+import com.firdauscollective.backend.core.exceptions.AssetUploadException;
 import com.firdauscollective.backend.core.exceptions.BadRequestException;
 import com.firdauscollective.backend.core.exceptions.ResourceAlreadyExistsException;
 import com.firdauscollective.backend.core.exceptions.ResourceNotFoundException;
 import com.firdauscollective.backend.utils.ApiResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -16,6 +19,8 @@ import java.util.Map;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ApiResponse<ProblemDetail> handleNotFound(ResourceNotFoundException ex) {
@@ -35,10 +40,18 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BadRequestException.class)
     public ApiResponse<ProblemDetail> handleBadRequest(BadRequestException ex) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
         problem.setTitle("Bad Request");
         problem.setProperty("timestamp", Instant.now());
         return new ApiResponse<>("Bad request", problem, HttpStatus.BAD_REQUEST);
+    }
+
+    @ExceptionHandler(AssetUploadException.class)
+    public ApiResponse<ProblemDetail> handleAssetUpload(AssetUploadException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
+        problem.setTitle("Asset Upload Failed");
+        problem.setProperty("timestamp", Instant.now());
+        return new ApiResponse<>("Asset upload failed", problem, ex.getStatus());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -56,8 +69,13 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public ApiResponse<ProblemDetail> handleUnhandledException(BadRequestException ex) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, ex.getMessage());
+    public ApiResponse<ProblemDetail> handleUnhandledException(Exception ex) {
+        log.error("Unhandled exception", ex);
+
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "An unexpected error occurred"
+        );
         problem.setTitle("Internal Server Error");
         problem.setProperty("timestamp", Instant.now());
         return new ApiResponse<>("Internal server error", problem, HttpStatus.INTERNAL_SERVER_ERROR);

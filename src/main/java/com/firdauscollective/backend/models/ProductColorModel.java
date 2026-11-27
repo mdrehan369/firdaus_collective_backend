@@ -27,10 +27,11 @@ public class ProductColorModel {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    // TODO: Add regex for proper color coding
     @Setter
     @NotBlank(message = "Color is required")
-    @Size(max = 50, message = "Color must be at most 50 characters")
-    @Column(length = 50, nullable = false)
+    @Size(max = 16, message = "Color must be at most 16 characters")
+    @Column(length = 16, nullable = false)
     private String color;
 
     @Setter
@@ -53,4 +54,8 @@ public class ProductColorModel {
     @Column(nullable = false, name = "updated_at")
     private LocalDateTime updatedAt;
 
+    public ProductColorModel(String color, String label) {
+        this.color = color;
+        this.label = label;
+    }
 }
