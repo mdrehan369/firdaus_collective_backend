@@ -3,9 +3,11 @@ package com.firdauscollective.backend.services;
 import com.firdauscollective.backend.core.ImageKitHelper;
 import com.firdauscollective.backend.core.exceptions.AssetUploadException;
 import com.firdauscollective.backend.core.exceptions.BadRequestException;
+import com.firdauscollective.backend.core.exceptions.ResourceNotFoundException;
 import com.firdauscollective.backend.dtos.asset.AssetResponse;
 import com.firdauscollective.backend.mappers.AssetMapper;
 import com.firdauscollective.backend.models.AssetModel;
+import com.firdauscollective.backend.models.ProductAssetModel;
 import com.firdauscollective.backend.repositories.AssetRepository;
 import com.firdauscollective.backend.utils.enums.AssetType;
 import io.imagekit.models.files.FileUploadResponse;
@@ -16,6 +18,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class AssetService {
@@ -72,6 +75,15 @@ public class AssetService {
             uploadedFileIds.forEach(imageKitHelper::deleteAssetQuietly);
             throw ex;
         }
+    }
+
+    public void deleteAsset(Long assetId) {
+        Optional<AssetModel> assetExists = this.assetRepository.findById(assetId);
+        if(assetExists.isEmpty()) throw new ResourceNotFoundException("Asset not found!");
+
+        AssetModel a = assetExists.get();
+        this.imageKitHelper.deleteAssetQuietly(a.getFileId());
+        this.assetRepository.delete(a);
     }
 
     private AssetType resolveAssetType(String contentType) {

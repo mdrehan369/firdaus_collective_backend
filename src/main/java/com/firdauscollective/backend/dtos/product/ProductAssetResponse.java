@@ -7,5 +7,6 @@ public record ProductAssetResponse(
         @Schema(description = "Product asset identifier", example = "1")
         Long id,
 
+        @Schema(description = "Uploaded asset details")
         AssetResponse asset
 ) {}
