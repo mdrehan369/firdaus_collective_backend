@@ -1,6 +1,7 @@
 package com.firdauscollective.backend.controllers.admin;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.firdauscollective.backend.core.ImageKitHelper;
 import com.firdauscollective.backend.dtos.common.PaginationRequest;
 import com.firdauscollective.backend.models.AssetModel;
 import com.firdauscollective.backend.models.CategoryModel;
@@ -26,6 +27,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +36,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -77,6 +81,9 @@ class ProductApiIntegrationTest {
 
     @Autowired
     private ProductColorRepository productColorRepository;
+
+    @MockitoBean
+    private ImageKitHelper imageKitHelper;
 
     @Test
     void createProduct_returnsCreatedWithNestedDataAndComputedMinPrice() throws Exception {
@@ -486,6 +493,142 @@ class ProductApiIntegrationTest {
     }
 
     @Test
+    void addProductAssets_attachesAssetsAndMarksThemAssigned() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+        ProductModel product = saveProduct("Arabica Beans", true, categoryId, subCategoryId, null, 100);
+        String firstFileId = "first-" + UUID.randomUUID();
+        Long firstAssetId = saveAsset(firstFileId, AssetType.IMAGE, false);
+        Long secondAssetId = saveAsset("second-" + UUID.randomUUID(), AssetType.IMAGE, false);
+
+        mockMvc.perform(post(BASE_PATH + "/" + product.getId() + "/assets")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("assetIds", List.of(firstAssetId, secondAssetId)))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Added!"))
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].asset.id").value(firstAssetId))
+                .andExpect(jsonPath("$.data[1].asset.id").value(secondAssetId));
+
+        assertThat(assetRepository.findById(firstAssetId).orElseThrow().getIsAssigned()).isTrue();
+        assertThat(assetRepository.findById(secondAssetId).orElseThrow().getIsAssigned()).isTrue();
+        assertThat(productAssetRepository.findByAsset_IdIn(List.of(firstAssetId, secondAssetId))).hasSize(2);
+    }
+
+    @Test
+    void addProductAssets_rejectsDuplicateAssetIds() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+        ProductModel product = saveProduct("Arabica Beans", true, categoryId, subCategoryId, null, 100);
+        Long assetId = saveAsset("asset-" + UUID.randomUUID(), AssetType.IMAGE, false);
+
+        mockMvc.perform(post(BASE_PATH + "/" + product.getId() + "/assets")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("assetIds", List.of(assetId, assetId)))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Validation error"))
+                .andExpect(jsonPath("$.errors.errors.productAssetIdsUnique").value("Duplicate product assets not allowed!"));
+    }
+
+    @Test
+    void addProductAssets_rejectsMissingProduct() throws Exception {
+        Long assetId = saveAsset("asset-" + UUID.randomUUID(), AssetType.IMAGE, false);
+
+        mockMvc.perform(post(BASE_PATH + "/999999/assets")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("assetIds", List.of(assetId)))))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.detail").value("Product not found!"));
+    }
+
+    @Test
+    void addProductAssets_rejectsMissingAsset() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+        ProductModel product = saveProduct("Arabica Beans", true, categoryId, subCategoryId, null, 100);
+
+        mockMvc.perform(post(BASE_PATH + "/" + product.getId() + "/assets")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("assetIds", List.of(999999L)))))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.detail").value("One or more assets not found!"));
+    }
+
+    @Test
+    void addProductAssets_rejectsAssetAlreadyAssigned() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+        ProductModel product = saveProduct("Arabica Beans", true, categoryId, subCategoryId, null, 100);
+        Long assetId = saveAsset("asset-" + UUID.randomUUID(), AssetType.IMAGE, true);
+
+        mockMvc.perform(post(BASE_PATH + "/" + product.getId() + "/assets")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("assetIds", List.of(assetId)))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errors.detail")
+                        .value("Assets with asset ids [" + assetId + "]are already assigned to other product assets!"));
+    }
+
+    @Test
+    void deleteProductAsset_deletesAttachmentAndAsset() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+        String fileId = "primary-" + UUID.randomUUID();
+        Long assetId = saveAsset(fileId, AssetType.IMAGE, true);
+        ProductModel product = saveProduct("Arabica Beans", true, categoryId, subCategoryId, assetId, 100);
+        Long productAssetId = productAssetRepository.findAll().stream()
+                .filter(productAsset -> productAsset.getProduct().getId().equals(product.getId()))
+                .findFirst()
+                .orElseThrow()
+                .getId();
+
+        mockMvc.perform(delete(BASE_PATH + "/" + product.getId() + "/assets/" + productAssetId))
+                .andExpect(status().isNoContent());
+
+        assertThat(productAssetRepository.findById(productAssetId)).isEmpty();
+        assertThat(assetRepository.findById(assetId)).isEmpty();
+        verify(imageKitHelper).deleteAssetQuietly(fileId);
+    }
+
+    @Test
+    void deleteProductAsset_rejectsMissingProduct() throws Exception {
+        mockMvc.perform(delete(BASE_PATH + "/999999/assets/1"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.detail").value("Product not found!"));
+    }
+
+    @Test
+    void deleteProductAsset_rejectsMissingProductAsset() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+        ProductModel product = saveProduct("Arabica Beans", true, categoryId, subCategoryId, null, 100);
+
+        mockMvc.perform(delete(BASE_PATH + "/" + product.getId() + "/assets/999999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.detail").value("Product asset not found!"));
+    }
+
+    @Test
+    void deleteProductAsset_rejectsAssetFromAnotherProduct() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+        Long firstAssetId = saveAsset("first-" + UUID.randomUUID(), AssetType.IMAGE, true);
+        ProductModel first = saveProduct("Arabica Beans", true, categoryId, subCategoryId, firstAssetId, 100);
+        Long secondAssetId = saveAsset("second-" + UUID.randomUUID(), AssetType.IMAGE, true);
+        ProductModel second = saveProduct("Robusta Beans", true, categoryId, subCategoryId, secondAssetId, 200);
+        Long firstProductAssetId = productAssetRepository.findAll().stream()
+                .filter(productAsset -> productAsset.getProduct().getId().equals(first.getId()))
+                .findFirst()
+                .orElseThrow()
+                .getId();
+
+        mockMvc.perform(delete(BASE_PATH + "/" + second.getId() + "/assets/" + firstProductAssetId))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.detail").value("This asset does not belongs to this product!"));
+    }
+
+    @Test
     void openApiDocs_describeAllProductOperations() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
@@ -497,7 +640,11 @@ class ProductApiIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/v1/admin/products/{productId}'].patch.operationId").value("updateProduct"))
                 .andExpect(jsonPath("$.paths['/api/v1/admin/products/{productId}/variants/{variantId}'].patch.operationId").value("updateProductVariant"))
                 .andExpect(jsonPath("$.paths['/api/v1/admin/products/{productId}/colors/{colorId}'].patch.operationId").value("updateProductColor"))
-                .andExpect(jsonPath("$.paths['/api/v1/admin/products'].post.responses['400'].content['*/*'].schema['$ref']").exists());
+                .andExpect(jsonPath("$.paths['/api/v1/admin/products/{productId}/assets'].post.operationId").value("addProductAssets"))
+                .andExpect(jsonPath("$.paths['/api/v1/admin/products/{productId}/assets/{productAssetId}'].delete.operationId").value("deleteProductAsset"))
+                .andExpect(jsonPath("$.paths['/api/v1/admin/products'].post.responses['400'].content['*/*'].schema['$ref']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/admin/products/{productId}/assets'].post.responses['400'].content['*/*'].schema['$ref']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/admin/products/{productId}/assets/{productAssetId}'].delete.responses['204']").exists());
     }
 
     private int createCategory(String name) {

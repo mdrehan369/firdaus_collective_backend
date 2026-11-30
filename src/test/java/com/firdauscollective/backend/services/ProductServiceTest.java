@@ -7,7 +7,9 @@ import com.firdauscollective.backend.dtos.common.PagedResponse;
 import com.firdauscollective.backend.dtos.common.PaginationRequest;
 import com.firdauscollective.backend.dtos.product.CreateProductColorRequest;
 import com.firdauscollective.backend.dtos.product.CreateProductRequest;
+import com.firdauscollective.backend.dtos.product.AddProductAssetRequest;
 import com.firdauscollective.backend.dtos.product.CreateProductVariantRequest;
+import com.firdauscollective.backend.dtos.product.ProductAssetResponse;
 import com.firdauscollective.backend.dtos.product.ProductColorResponse;
 import com.firdauscollective.backend.dtos.product.ProductResponse;
 import com.firdauscollective.backend.dtos.product.ProductSummary;
@@ -15,11 +17,13 @@ import com.firdauscollective.backend.dtos.product.ProductVariantResponse;
 import com.firdauscollective.backend.dtos.product.UpdateProductColorRequest;
 import com.firdauscollective.backend.dtos.product.UpdateProductRequest;
 import com.firdauscollective.backend.dtos.product.UpdateProductVariantRequest;
+import com.firdauscollective.backend.mappers.ProductAssetMapper;
 import com.firdauscollective.backend.mappers.ProductColorMapper;
 import com.firdauscollective.backend.mappers.ProductMapper;
 import com.firdauscollective.backend.mappers.ProductVariantMapper;
 import com.firdauscollective.backend.models.AssetModel;
 import com.firdauscollective.backend.models.CategoryModel;
+import com.firdauscollective.backend.models.ProductAssetModel;
 import com.firdauscollective.backend.models.ProductColorModel;
 import com.firdauscollective.backend.models.ProductModel;
 import com.firdauscollective.backend.models.ProductVariantModel;
@@ -36,6 +40,7 @@ import com.firdauscollective.backend.utils.enums.ProductSizeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -49,13 +54,18 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class ProductServiceTest {
+
+    @Mock
+    private AssetService assetService;
 
     @Mock
     private ProductRepository productRepository;
@@ -86,6 +96,9 @@ class ProductServiceTest {
 
     @Mock
     private ProductColorMapper productColorMapper;
+
+    @Mock
+    private ProductAssetMapper productAssetMapper;
 
     @InjectMocks
     private ProductService productService;
@@ -130,6 +143,7 @@ class ProductServiceTest {
         assertThat(saved.getProductColors()).hasSize(1);
         assertThat(saved.getProductAssets()).hasSize(1);
         assertThat(saved.getProductAssets().get(0).getIsPrimary()).isTrue();
+        assertThat(saved.getProductAssets().get(0).getAsset().getIsAssigned()).isTrue();
     }
 
     @Test
@@ -428,6 +442,102 @@ class ProductServiceTest {
                 .hasMessage("Product Color not found!");
     }
 
+    @Test
+    void addProductAssets_attachesAssetsAndMarksThemAssigned() {
+        ProductModel product = product(1L);
+        AssetModel first = asset(10L);
+        AssetModel second = asset(11L);
+        AddProductAssetRequest request = new AddProductAssetRequest(List.of(10L, 11L));
+
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+        when(assetRepository.countByIdIn(request.assetIds())).thenReturn(2L);
+        when(assetRepository.findByIdInAndIsAssignedTrue(request.assetIds())).thenReturn(List.of());
+        when(assetRepository.getReferenceById(10L)).thenReturn(first);
+        when(assetRepository.getReferenceById(11L)).thenReturn(second);
+        when(productAssetRepository.saveAllAndFlush(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(productAssetMapper.toResponse(any(ProductAssetModel.class)))
+                .thenReturn(new ProductAssetResponse(100L, null), new ProductAssetResponse(101L, null));
+
+        List<ProductAssetResponse> response = productService.addProductAssets(1L, request);
+
+        assertThat(response).extracting(ProductAssetResponse::id).containsExactly(100L, 101L);
+        assertThat(product.getProductAssets()).hasSize(2);
+        assertThat(first.getIsAssigned()).isTrue();
+        assertThat(second.getIsAssigned()).isTrue();
+    }
+
+    @Test
+    void addProductAssets_rejectsMissingAsset() {
+        ProductModel product = product(1L);
+        AddProductAssetRequest request = new AddProductAssetRequest(List.of(10L));
+
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+        when(assetRepository.countByIdIn(request.assetIds())).thenReturn(0L);
+
+        assertThatThrownBy(() -> productService.addProductAssets(1L, request))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("One or more assets not found!");
+        verify(productAssetRepository, never()).saveAllAndFlush(anyList());
+    }
+
+    @Test
+    void addProductAssets_rejectsAlreadyAssignedAsset() {
+        ProductModel product = product(1L);
+        AssetModel assigned = asset(10L);
+        assigned.setIsAssigned(true);
+        AddProductAssetRequest request = new AddProductAssetRequest(List.of(10L));
+
+        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
+        when(assetRepository.countByIdIn(request.assetIds())).thenReturn(1L);
+        when(assetRepository.findByIdInAndIsAssignedTrue(request.assetIds())).thenReturn(List.of(assigned));
+
+        assertThatThrownBy(() -> productService.addProductAssets(1L, request))
+                .isInstanceOf(ResourceAlreadyExistsException.class)
+                .hasMessageContaining("already assigned to other product assets!");
+        verify(productAssetRepository, never()).saveAllAndFlush(anyList());
+    }
+
+    @Test
+    void deleteProductAsset_deletesJoinBeforeAsset() {
+        ProductModel product = product(1L);
+        AssetModel asset = asset(10L);
+        ProductAssetModel productAsset = productAsset(100L, product, asset);
+
+        when(productRepository.existsById(1L)).thenReturn(true);
+        when(productAssetRepository.findById(100L)).thenReturn(Optional.of(productAsset));
+
+        productService.deleteProductAsset(1L, 100L);
+
+        InOrder inOrder = inOrder(productAssetRepository, assetService);
+        inOrder.verify(productAssetRepository).delete(productAsset);
+        inOrder.verify(assetService).deleteAsset(10L);
+    }
+
+    @Test
+    void deleteProductAsset_rejectsAssetFromAnotherProduct() {
+        ProductModel product = product(1L);
+        ProductModel otherProduct = product(2L);
+        ProductAssetModel productAsset = productAsset(100L, otherProduct, asset(10L));
+
+        when(productRepository.existsById(1L)).thenReturn(true);
+        when(productAssetRepository.findById(100L)).thenReturn(Optional.of(productAsset));
+
+        assertThatThrownBy(() -> productService.deleteProductAsset(1L, 100L))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("This asset does not belongs to this product!");
+        verify(assetService, never()).deleteAsset(anyLong());
+    }
+
+    @Test
+    void deleteProductAsset_rejectsMissingProduct() {
+        when(productRepository.existsById(1L)).thenReturn(false);
+
+        assertThatThrownBy(() -> productService.deleteProductAsset(1L, 100L))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Product not found!");
+        verify(productAssetRepository, never()).delete(any(ProductAssetModel.class));
+    }
+
     private CategoryModel category(int id) {
         CategoryModel category = new CategoryModel();
         ReflectionTestUtils.setField(category, "id", id);
@@ -450,6 +560,14 @@ class ProductServiceTest {
         asset.setFileId("file-" + id);
         asset.setAssetType(AssetType.IMAGE);
         return asset;
+    }
+
+    private ProductAssetModel productAsset(Long id, ProductModel product, AssetModel asset) {
+        ProductAssetModel productAsset = new ProductAssetModel();
+        ReflectionTestUtils.setField(productAsset, "id", id);
+        productAsset.setProduct(product);
+        productAsset.setAsset(asset);
+        return productAsset;
     }
 
     private ProductModel product(Long id) {

@@ -120,6 +120,29 @@ class ProductRequestValidationTest {
         assertThat(paths(violations)).contains("label", "color");
     }
 
+    @Test
+    void addProductAssetsRejectsEmptyAssetIds() {
+        AddProductAssetRequest request = new AddProductAssetRequest(List.of());
+
+        assertThat(messages(validator.validate(request)))
+                .contains("Asset identifiers are required");
+    }
+
+    @Test
+    void addProductAssetsRejectsDuplicateAssetIds() {
+        AddProductAssetRequest request = new AddProductAssetRequest(List.of(10L, 10L));
+
+        assertThat(messages(validator.validate(request)))
+                .contains("Duplicate product assets not allowed!");
+    }
+
+    @Test
+    void addProductAssetsAcceptsUniqueAssetIds() {
+        AddProductAssetRequest request = new AddProductAssetRequest(List.of(10L, 11L));
+
+        assertThat(validator.validate(request)).isEmpty();
+    }
+
     private CreateProductRequest request(List<CreateProductVariantRequest> variants,
                                          List<CreateProductColorRequest> colors,
                                          List<Long> assetIds,

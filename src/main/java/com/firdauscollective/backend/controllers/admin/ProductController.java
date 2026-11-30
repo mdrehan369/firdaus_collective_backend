@@ -16,6 +16,8 @@ import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/products")
 @Tag(name = "Admin - Products", description = "Product, variant, and color management endpoints")
@@ -186,5 +188,64 @@ public class ProductController {
             @Valid @RequestBody UpdateProductColorRequest request) {
         ProductColorResponse updatedProductColor = this.productService.updateProductColor(productId, colorId, request);
         return new ApiResponse<>(HttpStatus.OK, "Updated!", updatedProductColor);
+    }
+
+    @Operation(
+            operationId = "addProductAssets",
+            summary = "Attach assets to a product",
+            description = "Attaches uploaded assets to an existing product. Assets cannot already be assigned to another product."
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Assets added"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "Invalid request body or duplicate asset identifiers",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "404",
+                    description = "Product or asset not found",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "409",
+                    description = "Asset already assigned to another product",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class)))
+    })
+    @PostMapping("/{productId}/assets")
+    public ApiResponse<List<ProductAssetResponse>> addProductAssets(
+            @Parameter(name = "productId", description = "Product identifier", example = "1", required = true)
+            @PathVariable Long productId,
+            @Valid @RequestBody AddProductAssetRequest request) {
+        List<ProductAssetResponse> addedAssets = this.productService.addProductAssets(productId, request);
+        return new ApiResponse<>(HttpStatus.OK, "Added!", addedAssets);
+    }
+
+    @Operation(
+            operationId = "deleteProductAsset",
+            summary = "Delete a product asset",
+            description = "Deletes an asset attachment, removes the uploaded file, and deletes the asset record."
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "204",
+                    description = "Product asset deleted",
+                    content = @Content),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "Asset does not belong to this product",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "404",
+                    description = "Product or product asset not found",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class)))
+    })
+    @DeleteMapping("/{productId}/assets/{productAssetId}")
+    public ApiResponse<Void> deleteProductAsset(
+            @Parameter(name = "productId", description = "Product identifier", example = "1", required = true)
+            @PathVariable Long productId,
+            @Parameter(name = "productAssetId", description = "Product asset identifier", example = "1", required = true)
+            @PathVariable Long productAssetId
+    ) {
+        this.productService.deleteProductAsset(productId, productAssetId);
+        return new ApiResponse<>(HttpStatus.NO_CONTENT, "Deleted!", null);
     }
 }
