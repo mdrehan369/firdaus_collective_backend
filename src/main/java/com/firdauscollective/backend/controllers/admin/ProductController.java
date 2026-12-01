@@ -3,7 +3,10 @@ package com.firdauscollective.backend.controllers.admin;
 import com.firdauscollective.backend.dtos.common.PagedResponse;
 import com.firdauscollective.backend.dtos.common.PaginationRequest;
 import com.firdauscollective.backend.dtos.product.*;
+import com.firdauscollective.backend.services.ProductAssetService;
+import com.firdauscollective.backend.services.ProductColorService;
 import com.firdauscollective.backend.services.ProductService;
+import com.firdauscollective.backend.services.ProductVariantService;
 import com.firdauscollective.backend.utils.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -20,12 +23,18 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/products")
-@Tag(name = "Admin - Products", description = "Product, variant, and color management endpoints")
+@Tag(name = "Admin - Products", description = "Product, variant, color, and asset management endpoints")
 public class ProductController {
     private final ProductService productService;
+    private final ProductVariantService productVariantService;
+    private final ProductColorService productColorService;
+    private final ProductAssetService productAssetService;
 
-    public ProductController(ProductService productService) {
+    public ProductController(ProductService productService, ProductVariantService productVariantService, ProductColorService productColorService, ProductAssetService productAssetService) {
         this.productService = productService;
+        this.productVariantService = productVariantService;
+        this.productColorService = productColorService;
+        this.productAssetService = productAssetService;
     }
 
     @Operation(
@@ -155,7 +164,7 @@ public class ProductController {
             @Parameter(name = "variantId", description = "Product variant identifier", example = "1", required = true)
             @PathVariable Long variantId,
             @Valid @RequestBody UpdateProductVariantRequest request) {
-        ProductVariantResponse updatedProductVariant = this.productService.updateProductVariant(productId, variantId, request);
+        ProductVariantResponse updatedProductVariant = this.productVariantService.updateProductVariant(productId, variantId, request);
         return new ApiResponse<>(HttpStatus.OK, "Updated!", updatedProductVariant);
     }
 
@@ -186,7 +195,7 @@ public class ProductController {
             @Parameter(name = "colorId", description = "Product color identifier", example = "1", required = true)
             @PathVariable Long colorId,
             @Valid @RequestBody UpdateProductColorRequest request) {
-        ProductColorResponse updatedProductColor = this.productService.updateProductColor(productId, colorId, request);
+        ProductColorResponse updatedProductColor = this.productColorService.updateProductColor(productId, colorId, request);
         return new ApiResponse<>(HttpStatus.OK, "Updated!", updatedProductColor);
     }
 
@@ -215,7 +224,7 @@ public class ProductController {
             @Parameter(name = "productId", description = "Product identifier", example = "1", required = true)
             @PathVariable Long productId,
             @Valid @RequestBody AddProductAssetRequest request) {
-        List<ProductAssetResponse> addedAssets = this.productService.addProductAssets(productId, request);
+        List<ProductAssetResponse> addedAssets = this.productAssetService.addProductAssets(productId, request);
         return new ApiResponse<>(HttpStatus.OK, "Added!", addedAssets);
     }
 
@@ -245,7 +254,91 @@ public class ProductController {
             @Parameter(name = "productAssetId", description = "Product asset identifier", example = "1", required = true)
             @PathVariable Long productAssetId
     ) {
-        this.productService.deleteProductAsset(productId, productAssetId);
+        this.productAssetService.deleteProductAsset(productId, productAssetId);
+        return new ApiResponse<>(HttpStatus.NO_CONTENT, "Deleted!", null);
+    }
+
+    @Operation(
+            operationId = "deleteProductVariant",
+            summary = "Delete a product variant",
+            description = "Deletes a variant from a product and recalculates the parent product minimum price. The last variant cannot be deleted."
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "204",
+                    description = "Product variant deleted",
+                    content = @Content),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "Variant does not belong to this product or it is the last variant",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "404",
+                    description = "Product or product variant not found",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class)))
+    })
+    @DeleteMapping("/{productId}/variants/{variantId}")
+    public ApiResponse<Void> deleteProductVariant(
+            @Parameter(name = "productId", description = "Product identifier", example = "1", required = true)
+            @PathVariable Long productId,
+            @Parameter(name = "variantId", description = "Product variant identifier", example = "1", required = true)
+            @PathVariable Long variantId
+    ) {
+        this.productVariantService.deleteProductVariant(productId, variantId);
+        return new ApiResponse<>(HttpStatus.NO_CONTENT, "Deleted!", null);
+    }
+
+    @Operation(
+            operationId = "deleteProductColor",
+            summary = "Delete a product color",
+            description = "Deletes a color from a product. The last color cannot be deleted."
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "204",
+                    description = "Product color deleted",
+                    content = @Content),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "Color does not belong to this product or it is the last color",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "404",
+                    description = "Product or product color not found",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class)))
+    })
+    @DeleteMapping("/{productId}/colors/{colorId}")
+    public ApiResponse<Void> deleteProductColor(
+            @Parameter(name = "productId", description = "Product identifier", example = "1", required = true)
+            @PathVariable Long productId,
+            @Parameter(name = "colorId", description = "Product color identifier", example = "1", required = true)
+            @PathVariable Long colorId
+    ) {
+        this.productColorService.deleteProductColor(productId, colorId);
+        return new ApiResponse<>(HttpStatus.NO_CONTENT, "Deleted!", null);
+    }
+
+    @Operation(
+            operationId = "deleteProduct",
+            summary = "Delete a product",
+            description = "Deletes a product with its variants, colors, and asset attachments. Uploaded ImageKit files and asset records are also deleted."
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "204",
+                    description = "Product deleted",
+                    content = @Content),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "404",
+                    description = "Product not found",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class)))
+    })
+    @DeleteMapping("/{productId}")
+    public ApiResponse<Void> deleteProduct(
+            @Parameter(name = "productId", description = "Product identifier", example = "1", required = true)
+            @PathVariable Long productId
+    ) {
+        this.productService.deleteProduct(productId);
         return new ApiResponse<>(HttpStatus.NO_CONTENT, "Deleted!", null);
     }
 }

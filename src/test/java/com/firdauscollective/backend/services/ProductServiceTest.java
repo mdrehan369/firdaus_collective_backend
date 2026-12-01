@@ -7,33 +7,19 @@ import com.firdauscollective.backend.dtos.common.PagedResponse;
 import com.firdauscollective.backend.dtos.common.PaginationRequest;
 import com.firdauscollective.backend.dtos.product.CreateProductColorRequest;
 import com.firdauscollective.backend.dtos.product.CreateProductRequest;
-import com.firdauscollective.backend.dtos.product.AddProductAssetRequest;
 import com.firdauscollective.backend.dtos.product.CreateProductVariantRequest;
-import com.firdauscollective.backend.dtos.product.ProductAssetResponse;
-import com.firdauscollective.backend.dtos.product.ProductColorResponse;
 import com.firdauscollective.backend.dtos.product.ProductResponse;
 import com.firdauscollective.backend.dtos.product.ProductSummary;
-import com.firdauscollective.backend.dtos.product.ProductVariantResponse;
-import com.firdauscollective.backend.dtos.product.UpdateProductColorRequest;
 import com.firdauscollective.backend.dtos.product.UpdateProductRequest;
-import com.firdauscollective.backend.dtos.product.UpdateProductVariantRequest;
-import com.firdauscollective.backend.mappers.ProductAssetMapper;
-import com.firdauscollective.backend.mappers.ProductColorMapper;
 import com.firdauscollective.backend.mappers.ProductMapper;
-import com.firdauscollective.backend.mappers.ProductVariantMapper;
 import com.firdauscollective.backend.models.AssetModel;
 import com.firdauscollective.backend.models.CategoryModel;
 import com.firdauscollective.backend.models.ProductAssetModel;
-import com.firdauscollective.backend.models.ProductColorModel;
 import com.firdauscollective.backend.models.ProductModel;
-import com.firdauscollective.backend.models.ProductVariantModel;
 import com.firdauscollective.backend.models.SubCategoryModel;
 import com.firdauscollective.backend.repositories.AssetRepository;
 import com.firdauscollective.backend.repositories.CategoryRepository;
-import com.firdauscollective.backend.repositories.ProductAssetRepository;
-import com.firdauscollective.backend.repositories.ProductColorRepository;
 import com.firdauscollective.backend.repositories.ProductRepository;
-import com.firdauscollective.backend.repositories.ProductVariantRepository;
 import com.firdauscollective.backend.repositories.SubCategoryRepository;
 import com.firdauscollective.backend.utils.enums.AssetType;
 import com.firdauscollective.backend.utils.enums.ProductSizeUnit;
@@ -54,7 +40,6 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -77,28 +62,10 @@ class ProductServiceTest {
     private AssetRepository assetRepository;
 
     @Mock
-    private ProductAssetRepository productAssetRepository;
-
-    @Mock
     private SubCategoryRepository subCategoryRepository;
 
     @Mock
-    private ProductVariantRepository productVariantRepository;
-
-    @Mock
-    private ProductColorRepository productColorRepository;
-
-    @Mock
     private ProductMapper productMapper;
-
-    @Mock
-    private ProductVariantMapper productVariantMapper;
-
-    @Mock
-    private ProductColorMapper productColorMapper;
-
-    @Mock
-    private ProductAssetMapper productAssetMapper;
 
     @InjectMocks
     private ProductService productService;
@@ -318,224 +285,38 @@ class ProductServiceTest {
     }
 
     @Test
-    void updateProductVariant_recalculatesParentMinimumPriceAfterPriceChange() {
-        ProductModel product = product(1L);
-        ProductVariantModel first = variant(10L, product, 100, 10F);
-        ProductVariantModel second = variant(11L, product, 200, 20F);
-        product.getProductVariants().add(first);
-        product.getProductVariants().add(second);
-
-        UpdateProductVariantRequest request = new UpdateProductVariantRequest(5, null, 50, null, null, null);
-
-        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
-        when(productVariantRepository.findById(10L)).thenReturn(Optional.of(first));
-        when(productVariantRepository.existsByProductIdAndUnitAndSizeAndIdNot(1L, first.getUnit(), first.getSize(), 10L)).thenReturn(false);
-        when(productRepository.save(product)).thenReturn(product);
-        when(productVariantRepository.save(first)).thenReturn(first);
-        when(productVariantMapper.toResponse(first)).thenReturn(variantResponse(first));
-
-        productService.updateProductVariant(1L, 10L, request);
-
-        assertThat(first.getPrice()).isEqualTo(50);
-        assertThat(product.getMinPrice()).isEqualTo(50);
-    }
-
-    @Test
-    void updateProductVariant_rejectsVariantFromOtherProduct() {
-        ProductModel product = product(1L);
-        ProductModel otherProduct = product(2L);
-        ProductVariantModel variant = variant(10L, otherProduct, 100, 10F);
-
-        UpdateProductVariantRequest request = new UpdateProductVariantRequest(null, null, null, null, null, null);
-
-        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
-        when(productVariantRepository.findById(10L)).thenReturn(Optional.of(variant));
-
-        assertThatThrownBy(() -> productService.updateProductVariant(1L, 10L, request))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessage("This variant does not belongs to this product");
-    }
-
-    @Test
-    void updateProductVariant_rejectsComparePriceBelowPrice() {
-        ProductModel product = product(1L);
-        ProductVariantModel variant = variant(10L, product, 100, 10F);
-        UpdateProductVariantRequest request = new UpdateProductVariantRequest(null, null, 100, 90, null, null);
-
-        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
-        when(productVariantRepository.findById(10L)).thenReturn(Optional.of(variant));
-
-        assertThatThrownBy(() -> productService.updateProductVariant(1L, 10L, request))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessage("Compare price cannot be less than price");
-    }
-
-    @Test
-    void updateProductVariant_rejectsDuplicateSizeAndUnit() {
-        ProductModel product = product(1L);
-        ProductVariantModel variant = variant(10L, product, 100, 10F);
-        UpdateProductVariantRequest request = new UpdateProductVariantRequest(null, 10F, null, null, null, null);
-
-        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
-        when(productVariantRepository.findById(10L)).thenReturn(Optional.of(variant));
-        when(productVariantRepository.existsByProductIdAndUnitAndSizeAndIdNot(1L, ProductSizeUnit.CM, 10F, 10L)).thenReturn(true);
-
-        assertThatThrownBy(() -> productService.updateProductVariant(1L, 10L, request))
-                .isInstanceOf(ResourceAlreadyExistsException.class)
-                .hasMessage("Variant with this size and unit already exists!");
-    }
-
-    @Test
-    void updateProductColor_usesValueEqualityForDuplicateDetection() {
-        ProductModel product = product(1L);
-        ProductColorModel color = color(10L, "#111111", "Black", product);
-        ProductColorModel other = color(11L, "#FFFFFF", "White", product);
-        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
-        when(productColorRepository.findById(10L)).thenReturn(Optional.of(color));
-        when(productColorRepository.findByProduct_Id(1L)).thenReturn(List.of(color, other));
-        UpdateProductColorRequest request = new UpdateProductColorRequest(null, new String("#FFFFFF"));
-
-        assertThatThrownBy(() -> productService.updateProductColor(1L, 10L, request))
-                .isInstanceOf(ResourceAlreadyExistsException.class)
-                .hasMessage("Product color with this color already exists!");
-    }
-
-    @Test
-    void updateProductColor_updatesLabelWhenNoDuplicateExists() {
-        ProductModel product = product(1L);
-        ProductColorModel color = color(10L, "#111111", "Black", product);
-        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
-        when(productColorRepository.findById(10L)).thenReturn(Optional.of(color));
-        when(productColorRepository.findByProduct_Id(1L)).thenReturn(List.of(color));
-        when(productColorRepository.save(color)).thenReturn(color);
-        when(productColorMapper.toResponse(color)).thenReturn(colorResponse(color));
-        UpdateProductColorRequest request = new UpdateProductColorRequest("Dark", null);
-
-        productService.updateProductColor(1L, 10L, request);
-
-        assertThat(color.getLabel()).isEqualTo("Dark");
-    }
-
-    @Test
-    void updateProductColor_rejectsColorFromOtherProduct() {
-        ProductModel product = product(1L);
-        ProductModel otherProduct = product(2L);
-        ProductColorModel color = color(10L, "#111111", "Black", otherProduct);
-        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
-        when(productColorRepository.findById(10L)).thenReturn(Optional.of(color));
-        UpdateProductColorRequest request = new UpdateProductColorRequest("Dark", null);
-
-        assertThatThrownBy(() -> productService.updateProductColor(1L, 10L, request))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessage("This color does not belongs to this product");
-    }
-
-    @Test
-    void updateProductColor_returnsCorrectNotFoundMessage() {
-        ProductModel product = product(1L);
-        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
-        when(productColorRepository.findById(10L)).thenReturn(Optional.empty());
-        UpdateProductColorRequest request = new UpdateProductColorRequest("Dark", null);
-
-        assertThatThrownBy(() -> productService.updateProductColor(1L, 10L, request))
-                .isInstanceOf(ResourceNotFoundException.class)
-                .hasMessage("Product Color not found!");
-    }
-
-    @Test
-    void addProductAssets_attachesAssetsAndMarksThemAssigned() {
+    void deleteProduct_deletesProductThenAssetRecordsAndFiles() {
         ProductModel product = product(1L);
         AssetModel first = asset(10L);
         AssetModel second = asset(11L);
-        AddProductAssetRequest request = new AddProductAssetRequest(List.of(10L, 11L));
+        ProductAssetModel firstProductAsset = new ProductAssetModel();
+        firstProductAsset.setAsset(first);
+        product.addProductAsset(firstProductAsset);
+        ProductAssetModel secondProductAsset = new ProductAssetModel();
+        secondProductAsset.setAsset(second);
+        product.addProductAsset(secondProductAsset);
 
         when(productRepository.findById(1L)).thenReturn(Optional.of(product));
-        when(assetRepository.countByIdIn(request.assetIds())).thenReturn(2L);
-        when(assetRepository.findByIdInAndIsAssignedTrue(request.assetIds())).thenReturn(List.of());
-        when(assetRepository.getReferenceById(10L)).thenReturn(first);
-        when(assetRepository.getReferenceById(11L)).thenReturn(second);
-        when(productAssetRepository.saveAllAndFlush(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
-        when(productAssetMapper.toResponse(any(ProductAssetModel.class)))
-                .thenReturn(new ProductAssetResponse(100L, null), new ProductAssetResponse(101L, null));
 
-        List<ProductAssetResponse> response = productService.addProductAssets(1L, request);
+        productService.deleteProduct(1L);
 
-        assertThat(response).extracting(ProductAssetResponse::id).containsExactly(100L, 101L);
-        assertThat(product.getProductAssets()).hasSize(2);
-        assertThat(first.getIsAssigned()).isTrue();
-        assertThat(second.getIsAssigned()).isTrue();
-    }
-
-    @Test
-    void addProductAssets_rejectsMissingAsset() {
-        ProductModel product = product(1L);
-        AddProductAssetRequest request = new AddProductAssetRequest(List.of(10L));
-
-        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
-        when(assetRepository.countByIdIn(request.assetIds())).thenReturn(0L);
-
-        assertThatThrownBy(() -> productService.addProductAssets(1L, request))
-                .isInstanceOf(ResourceNotFoundException.class)
-                .hasMessage("One or more assets not found!");
-        verify(productAssetRepository, never()).saveAllAndFlush(anyList());
-    }
-
-    @Test
-    void addProductAssets_rejectsAlreadyAssignedAsset() {
-        ProductModel product = product(1L);
-        AssetModel assigned = asset(10L);
-        assigned.setIsAssigned(true);
-        AddProductAssetRequest request = new AddProductAssetRequest(List.of(10L));
-
-        when(productRepository.findById(1L)).thenReturn(Optional.of(product));
-        when(assetRepository.countByIdIn(request.assetIds())).thenReturn(1L);
-        when(assetRepository.findByIdInAndIsAssignedTrue(request.assetIds())).thenReturn(List.of(assigned));
-
-        assertThatThrownBy(() -> productService.addProductAssets(1L, request))
-                .isInstanceOf(ResourceAlreadyExistsException.class)
-                .hasMessageContaining("already assigned to other product assets!");
-        verify(productAssetRepository, never()).saveAllAndFlush(anyList());
-    }
-
-    @Test
-    void deleteProductAsset_deletesJoinBeforeAsset() {
-        ProductModel product = product(1L);
-        AssetModel asset = asset(10L);
-        ProductAssetModel productAsset = productAsset(100L, product, asset);
-
-        when(productRepository.existsById(1L)).thenReturn(true);
-        when(productAssetRepository.findById(100L)).thenReturn(Optional.of(productAsset));
-
-        productService.deleteProductAsset(1L, 100L);
-
-        InOrder inOrder = inOrder(productAssetRepository, assetService);
-        inOrder.verify(productAssetRepository).delete(productAsset);
+        InOrder inOrder = inOrder(productRepository, assetService);
+        inOrder.verify(productRepository).delete(product);
+        inOrder.verify(productRepository).flush();
         inOrder.verify(assetService).deleteAsset(10L);
+        inOrder.verify(assetService).deleteAsset(11L);
     }
 
     @Test
-    void deleteProductAsset_rejectsAssetFromAnotherProduct() {
-        ProductModel product = product(1L);
-        ProductModel otherProduct = product(2L);
-        ProductAssetModel productAsset = productAsset(100L, otherProduct, asset(10L));
+    void deleteProduct_rejectsMissingProduct() {
+        when(productRepository.findById(1L)).thenReturn(Optional.empty());
 
-        when(productRepository.existsById(1L)).thenReturn(true);
-        when(productAssetRepository.findById(100L)).thenReturn(Optional.of(productAsset));
-
-        assertThatThrownBy(() -> productService.deleteProductAsset(1L, 100L))
-                .isInstanceOf(BadRequestException.class)
-                .hasMessage("This asset does not belongs to this product!");
-        verify(assetService, never()).deleteAsset(anyLong());
-    }
-
-    @Test
-    void deleteProductAsset_rejectsMissingProduct() {
-        when(productRepository.existsById(1L)).thenReturn(false);
-
-        assertThatThrownBy(() -> productService.deleteProductAsset(1L, 100L))
+        assertThatThrownBy(() -> productService.deleteProduct(1L))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage("Product not found!");
-        verify(productAssetRepository, never()).delete(any(ProductAssetModel.class));
+
+        verify(assetService, never()).deleteAsset(anyLong());
+        verify(productRepository, never()).delete(any(ProductModel.class));
     }
 
     private CategoryModel category(int id) {
@@ -562,14 +343,6 @@ class ProductServiceTest {
         return asset;
     }
 
-    private ProductAssetModel productAsset(Long id, ProductModel product, AssetModel asset) {
-        ProductAssetModel productAsset = new ProductAssetModel();
-        ReflectionTestUtils.setField(productAsset, "id", id);
-        productAsset.setProduct(product);
-        productAsset.setAsset(asset);
-        return productAsset;
-    }
-
     private ProductModel product(Long id) {
         ProductModel product = new ProductModel();
         ReflectionTestUtils.setField(product, "id", id);
@@ -583,34 +356,12 @@ class ProductServiceTest {
         return product;
     }
 
-    private ProductVariantModel variant(Long id, ProductModel product, int price, float size) {
-        ProductVariantModel variant = new ProductVariantModel(ProductSizeUnit.CM, 100, price + 1000, price, size, 5);
-        ReflectionTestUtils.setField(variant, "id", id);
-        variant.setProduct(product);
-        return variant;
-    }
-
-    private ProductColorModel color(Long id, String color, String label, ProductModel product) {
-        ProductColorModel model = new ProductColorModel(color, label);
-        ReflectionTestUtils.setField(model, "id", id);
-        model.setProduct(product);
-        return model;
-    }
-
     private ProductResponse productResponse(Long id, String title) {
         return new ProductResponse(id, title, "Details", "slug", null, null, List.of(), List.of(), List.of(), null, null);
     }
 
     private ProductSummary summary(ProductModel product) {
         return new ProductSummary(product.getId(), product.getTitle(), product.getDetails(), product.getSlug(), null, null);
-    }
-
-    private ProductVariantResponse variantResponse(ProductVariantModel variant) {
-        return new ProductVariantResponse(variant.getId(), variant.getStock(), variant.getPrice(), variant.getComparePrice(), variant.getWeight(), variant.getSize(), variant.getUnit());
-    }
-
-    private ProductColorResponse colorResponse(ProductColorModel color) {
-        return new ProductColorResponse(color.getId(), color.getColor(), color.getLabel());
     }
 
     private com.firdauscollective.backend.dtos.product.ProductListingResponse productListing() {
