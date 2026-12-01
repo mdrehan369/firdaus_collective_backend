@@ -629,6 +629,164 @@ class ProductApiIntegrationTest {
     }
 
     @Test
+    void deleteProduct_deletesChildrenAndAssets() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+        String fileId = "primary-" + UUID.randomUUID();
+        Long assetId = saveAsset(fileId, AssetType.IMAGE, true);
+        ProductModel product = saveProduct("Arabica Beans", true, categoryId, subCategoryId, assetId, 100, 200);
+        Long variantId = product.getProductVariants().get(0).getId();
+        Long colorId = product.getProductColors().get(0).getId();
+        Long productAssetId = product.getProductAssets().get(0).getId();
+
+        mockMvc.perform(delete(BASE_PATH + "/" + product.getId()))
+                .andExpect(status().isNoContent());
+
+        flushAndClear();
+
+        assertThat(productRepository.findById(product.getId())).isEmpty();
+        assertThat(productVariantRepository.findById(variantId)).isEmpty();
+        assertThat(productColorRepository.findById(colorId)).isEmpty();
+        assertThat(productAssetRepository.findById(productAssetId)).isEmpty();
+        assertThat(assetRepository.findById(assetId)).isEmpty();
+        verify(imageKitHelper).deleteAssetQuietly(fileId);
+    }
+
+    @Test
+    void deleteProduct_rejectsMissingProduct() throws Exception {
+        mockMvc.perform(delete(BASE_PATH + "/999999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.detail").value("Product not found!"));
+    }
+
+    @Test
+    void deleteProductVariant_deletesVariantAndRecalculatesMinimumPrice() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+        ProductModel product = saveProduct("Arabica Beans", true, categoryId, subCategoryId, null, 100, 200);
+        ProductVariantModel cheapest = product.getProductVariants().stream()
+                .min((first, second) -> Integer.compare(first.getPrice(), second.getPrice()))
+                .orElseThrow();
+
+        mockMvc.perform(delete(BASE_PATH + "/" + product.getId() + "/variants/" + cheapest.getId()))
+                .andExpect(status().isNoContent());
+
+        flushAndClear();
+
+        assertThat(productVariantRepository.findById(cheapest.getId())).isEmpty();
+        assertThat(productRepository.findById(product.getId()).orElseThrow().getMinPrice()).isEqualTo(200);
+    }
+
+    @Test
+    void deleteProductVariant_rejectsLastVariant() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+        ProductModel product = saveProduct("Arabica Beans", true, categoryId, subCategoryId, null, 100);
+        Long variantId = product.getProductVariants().get(0).getId();
+
+        mockMvc.perform(delete(BASE_PATH + "/" + product.getId() + "/variants/" + variantId))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.detail").value("Cannot delete the last product variant!"));
+
+        assertThat(productVariantRepository.findById(variantId)).isPresent();
+    }
+
+    @Test
+    void deleteProductVariant_rejectsMissingProduct() throws Exception {
+        mockMvc.perform(delete(BASE_PATH + "/999999/variants/1"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.detail").value("Product not found!"));
+    }
+
+    @Test
+    void deleteProductVariant_rejectsMissingVariant() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+        ProductModel product = saveProduct("Arabica Beans", true, categoryId, subCategoryId, null, 100);
+
+        mockMvc.perform(delete(BASE_PATH + "/" + product.getId() + "/variants/999999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.detail").value("Product Variant not found!"));
+    }
+
+    @Test
+    void deleteProductVariant_rejectsVariantFromAnotherProduct() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+        ProductModel first = saveProduct("Arabica Beans", true, categoryId, subCategoryId, null, 100);
+        ProductModel second = saveProduct("Robusta Beans", true, categoryId, subCategoryId, null, 200);
+        Long firstVariantId = first.getProductVariants().get(0).getId();
+
+        mockMvc.perform(delete(BASE_PATH + "/" + second.getId() + "/variants/" + firstVariantId))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.detail").value("This variant does not belongs to this product"));
+    }
+
+    @Test
+    void deleteProductColor_deletesColor() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+        ProductModel product = saveProduct("Arabica Beans", true, categoryId, subCategoryId, null, 100);
+        Long colorId = product.getProductColors().get(0).getId();
+
+        mockMvc.perform(delete(BASE_PATH + "/" + product.getId() + "/colors/" + colorId))
+                .andExpect(status().isNoContent());
+
+        flushAndClear();
+
+        assertThat(productColorRepository.findById(colorId)).isEmpty();
+        assertThat(productRepository.findById(product.getId())).isPresent();
+        assertThat(productColorRepository.findByProduct_Id(product.getId())).hasSize(1);
+    }
+
+    @Test
+    void deleteProductColor_rejectsLastColor() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+        ProductModel product = saveProduct("Arabica Beans", true, categoryId, subCategoryId, null, 100);
+        ProductColorModel color = product.getProductColors().get(0);
+        product.getProductColors().remove(1);
+        flushAndClear();
+
+        mockMvc.perform(delete(BASE_PATH + "/" + product.getId() + "/colors/" + color.getId()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.detail").value("Cannot delete the last product color!"));
+
+        assertThat(productColorRepository.findById(color.getId())).isPresent();
+    }
+
+    @Test
+    void deleteProductColor_rejectsMissingProduct() throws Exception {
+        mockMvc.perform(delete(BASE_PATH + "/999999/colors/1"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.detail").value("Product not found!"));
+    }
+
+    @Test
+    void deleteProductColor_rejectsMissingColor() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+        ProductModel product = saveProduct("Arabica Beans", true, categoryId, subCategoryId, null, 100);
+
+        mockMvc.perform(delete(BASE_PATH + "/" + product.getId() + "/colors/999999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.detail").value("Product Color not found!"));
+    }
+
+    @Test
+    void deleteProductColor_rejectsColorFromAnotherProduct() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+        ProductModel first = saveProduct("Arabica Beans", true, categoryId, subCategoryId, null, 100);
+        ProductModel second = saveProduct("Robusta Beans", true, categoryId, subCategoryId, null, 200);
+        Long firstColorId = first.getProductColors().get(0).getId();
+
+        mockMvc.perform(delete(BASE_PATH + "/" + second.getId() + "/colors/" + firstColorId))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.detail").value("This color does not belongs to this product"));
+    }
+
+    @Test
     void openApiDocs_describeAllProductOperations() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
@@ -642,9 +800,15 @@ class ProductApiIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/v1/admin/products/{productId}/colors/{colorId}'].patch.operationId").value("updateProductColor"))
                 .andExpect(jsonPath("$.paths['/api/v1/admin/products/{productId}/assets'].post.operationId").value("addProductAssets"))
                 .andExpect(jsonPath("$.paths['/api/v1/admin/products/{productId}/assets/{productAssetId}'].delete.operationId").value("deleteProductAsset"))
+                .andExpect(jsonPath("$.paths['/api/v1/admin/products/{productId}/variants/{variantId}'].delete.operationId").value("deleteProductVariant"))
+                .andExpect(jsonPath("$.paths['/api/v1/admin/products/{productId}/colors/{colorId}'].delete.operationId").value("deleteProductColor"))
+                .andExpect(jsonPath("$.paths['/api/v1/admin/products/{productId}'].delete.operationId").value("deleteProduct"))
                 .andExpect(jsonPath("$.paths['/api/v1/admin/products'].post.responses['400'].content['*/*'].schema['$ref']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/admin/products/{productId}/assets'].post.responses['400'].content['*/*'].schema['$ref']").exists())
-                .andExpect(jsonPath("$.paths['/api/v1/admin/products/{productId}/assets/{productAssetId}'].delete.responses['204']").exists());
+                .andExpect(jsonPath("$.paths['/api/v1/admin/products/{productId}/assets/{productAssetId}'].delete.responses['204']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/admin/products/{productId}/variants/{variantId}'].delete.responses['204']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/admin/products/{productId}/colors/{colorId}'].delete.responses['204']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/admin/products/{productId}'].delete.responses['204']").exists());
     }
 
     private int createCategory(String name) {

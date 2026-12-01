@@ -32,7 +32,7 @@ public class ProductAssetModel {
 
     @Setter
     @NotNull(message = "Asset is required")
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @ManyToOne(fetch = FetchType.EAGER, optional = false)
     @JoinColumn(name = "asset_id", nullable = false)
     private AssetModel asset;
 
