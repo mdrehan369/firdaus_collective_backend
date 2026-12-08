@@ -8,7 +8,7 @@ import java.util.Optional;
 
 @Repository
 public interface AccountRepository
-        extends JpaRepository<AccountModel, Integer> {
+        extends JpaRepository<AccountModel, Long> {
 
     Optional<AccountModel> findByEmail(String email);
 }

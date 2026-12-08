@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Transactional
+@WithMockUser(authorities = "ADMIN")
 class CategoryApiIntegrationTest {
 
     private static final String BASE_PATH = "/api/v1/admin/categories";
@@ -68,7 +70,7 @@ class CategoryApiIntegrationTest {
                         .content(json("   ")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.message").value("Validation error"))
+                .andExpect(jsonPath("$.message").value("Validation Error"))
                 .andExpect(jsonPath("$.errors.status").value(400))
                 .andExpect(jsonPath("$.errors.title").value("Invalid Request"))
                 .andExpect(jsonPath("$.errors.errors.name").value("Category name is required"));
@@ -102,7 +104,7 @@ class CategoryApiIntegrationTest {
                         .content(json("  BEVERAGES  ")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.message").value("Resource conflict"))
+                .andExpect(jsonPath("$.message").value("Resource Conflict"))
                 .andExpect(jsonPath("$.errors.title").value("Resource Conflict"))
                 .andExpect(jsonPath("$.errors.detail").value("Category already exists with this name"));
     }
@@ -244,7 +246,7 @@ class CategoryApiIntegrationTest {
                         .content(json("coffee")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.message").value("Resource not found"))
+                .andExpect(jsonPath("$.message").value("Resource Not Found"))
                 .andExpect(jsonPath("$.errors.title").value("Resource Not Found"))
                 .andExpect(jsonPath("$.errors.detail").value("Category not found!"));
     }

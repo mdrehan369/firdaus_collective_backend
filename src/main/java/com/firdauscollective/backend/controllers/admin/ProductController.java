@@ -66,7 +66,7 @@ public class ProductController {
     @Operation(
             operationId = "listProducts",
             summary = "List published products",
-            description = "Returns a paginated list of published products with variant count, color count, and primary image URL. Search matches product titles."
+            description = "Returns a paginated list of products with variant count, color count, and primary image URL. Search matches product titles."
     )
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Products fetched successfully")

@@ -3,10 +3,14 @@ package com.firdauscollective.backend.services;
 import com.firdauscollective.backend.core.exceptions.BadRequestException;
 import com.firdauscollective.backend.core.exceptions.ResourceAlreadyExistsException;
 import com.firdauscollective.backend.core.exceptions.ResourceNotFoundException;
+import com.firdauscollective.backend.dtos.category.CategorySummary;
+import com.firdauscollective.backend.dtos.category.SubCategorySummary;
 import com.firdauscollective.backend.dtos.common.PagedResponse;
 import com.firdauscollective.backend.dtos.common.PaginationRequest;
 import com.firdauscollective.backend.dtos.product.*;
+import com.firdauscollective.backend.mappers.ProductColorMapper;
 import com.firdauscollective.backend.mappers.ProductMapper;
+import com.firdauscollective.backend.mappers.ProductVariantMapper;
 import com.firdauscollective.backend.models.*;
 import com.firdauscollective.backend.repositories.*;
 import com.firdauscollective.backend.utils.UtilityMethods;
@@ -27,6 +31,8 @@ public class ProductService {
     private final SubCategoryRepository subCategoryRepository;
 
     private final ProductMapper productMapper;
+    private final ProductVariantMapper productVariantMapper;
+    private final ProductColorMapper productColorMapper;
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("title", "createdAt", "minPrice");
     private static final String DEFAULT_SORT_FIELD = "createdAt";
 
@@ -36,7 +42,9 @@ public class ProductService {
             CategoryRepository categoryRepository,
             AssetRepository assetRepository,
             SubCategoryRepository subCategoryRepository,
-            ProductMapper productMapper
+            ProductMapper productMapper,
+            ProductVariantMapper productVariantMapper,
+            ProductColorMapper productColorMapper
     ) {
         this.assetService = assetService;
         this.productRepository = productRepository;
@@ -44,6 +52,8 @@ public class ProductService {
         this.assetRepository = assetRepository;
         this.subCategoryRepository = subCategoryRepository;
         this.productMapper = productMapper;
+        this.productVariantMapper = productVariantMapper;
+        this.productColorMapper = productColorMapper;
     }
 
     @Transactional
@@ -208,6 +218,51 @@ public class ProductService {
         for(Long assetId: assetIds) {
             this.assetService.deleteAsset(assetId);
         }
+    }
+
+    public PagedResponse<ProductListingClientResponse> getClientProducts(PaginationRequest pagination) {
+        Page<ProductModel> productPage = this.productRepository.findByTitleContainsAndIsPublishedTrue(pagination.search(), pagination.toPageable(ALLOWED_SORT_FIELDS, DEFAULT_SORT_FIELD));
+        List<ProductListingClientResponse> items = productPage.getContent()
+                .stream()
+                .map(p -> {
+                    CategoryModel c = p.getCategory();
+                    SubCategoryModel sc = p.getSubCategory();
+
+                    ProductAssetModel primaryImage = p.getProductAssets().stream().filter(ProductAssetModel::getIsPrimary).toList().get(0);
+
+                    return new ProductListingClientResponse(
+                            p.getId(),
+                            p.getTitle(),
+                            p.getSlug(),
+                            p.getMinPrice(),
+                            new CategorySummary(c.getId(), c.getName(), c.getCreatedAt()),
+                            new SubCategorySummary(sc.getId(), sc.getName(), sc.getCreatedAt()),
+                            p.getProductVariants().stream().map(pv -> this.productVariantMapper.toResponse(pv)).toList(),
+                            p.getProductColors().stream().map(pc -> this.productColorMapper.toResponse(pc)).toList(),
+                            primaryImage.getAsset().getUrl()
+                    );
+                })
+                .toList();
+
+        return new PagedResponse<>(
+                items,
+                pagination.page(),
+                pagination.limit(),
+                productPage.getTotalElements(),
+                productPage.getTotalPages(),
+                productPage.hasNext(),
+                productPage.hasPrevious()
+        );
+    }
+
+    @Transactional
+    public FullProductResponse getFullProductBySlug(String slug) {
+        Optional<ProductModel> productExists = this.productRepository.findBySlugAndIsPublishedTrue(slug);
+        if(productExists.isEmpty())
+            throw new ResourceNotFoundException("Product not found!");
+
+        ProductModel product = productExists.get();
+        return this.productMapper.toFullProduct(product);
     }
 
 }

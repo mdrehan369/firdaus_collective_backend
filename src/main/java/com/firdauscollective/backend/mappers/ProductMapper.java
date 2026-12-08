@@ -1,5 +1,6 @@
 package com.firdauscollective.backend.mappers;
 
+import com.firdauscollective.backend.dtos.product.FullProductResponse;
 import com.firdauscollective.backend.dtos.product.ProductResponse;
 import com.firdauscollective.backend.dtos.product.ProductSummary;
 import com.firdauscollective.backend.models.ProductModel;
@@ -12,4 +13,6 @@ public interface ProductMapper {
     ProductResponse toResponse(ProductModel product);
     @Mapping(target = "subCategory", source = "subCategory")
     ProductSummary toProductSummary(ProductModel product);
+
+    FullProductResponse toFullProduct(ProductModel product);
 }

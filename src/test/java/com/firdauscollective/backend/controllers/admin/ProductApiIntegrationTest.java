@@ -26,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -48,6 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Transactional
+@WithMockUser(authorities = "ADMIN")
 class ProductApiIntegrationTest {
 
     private static final String BASE_PATH = "/api/v1/admin/products";
@@ -134,7 +136,7 @@ class ProductApiIntegrationTest {
                         .content(json(request)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.message").value("Validation error"))
+                .andExpect(jsonPath("$.message").value("Validation Error"))
                 .andExpect(jsonPath("$.errors.status").value(400))
                 .andExpect(jsonPath("$.errors.errors.title").value("Title of the product should be in between 2 and 100 letters!"));
     }
@@ -167,7 +169,7 @@ class ProductApiIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(request)))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("Resource not found"))
+                .andExpect(jsonPath("$.message").value("Resource Not Found"))
                 .andExpect(jsonPath("$.errors.detail").value("No category found"));
     }
 
@@ -202,7 +204,7 @@ class ProductApiIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(request)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Resource conflict"))
+                .andExpect(jsonPath("$.message").value("Resource Conflict"))
                 .andExpect(jsonPath("$.errors.detail").value("Product with this title already exists!"));
     }
 
@@ -527,7 +529,7 @@ class ProductApiIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json(Map.of("assetIds", List.of(assetId, assetId)))))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Validation error"))
+                .andExpect(jsonPath("$.message").value("Validation Error"))
                 .andExpect(jsonPath("$.errors.errors.productAssetIdsUnique").value("Duplicate product assets not allowed!"));
     }
 

@@ -41,4 +41,6 @@ public class AccountPrincipal implements UserDetails {
     public boolean isEnabled() {
         return account.isVerified();
     }
+
+    public Long getAccountId() { return account.getId(); }
 }

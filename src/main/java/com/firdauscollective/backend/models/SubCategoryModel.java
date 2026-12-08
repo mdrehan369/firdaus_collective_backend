@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -27,6 +28,7 @@ public class SubCategoryModel {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private int id;
 
+    @Setter
     @NotBlank(message = "Subcategory name is required")
     @Size(min = 2, max = 50, message = "Name must be between 2 and 50 characters")
     @Column(
@@ -43,16 +45,10 @@ public class SubCategoryModel {
     @Column(nullable = false, name = "updated_at")
     private LocalDateTime updatedAt;
 
+    @Setter
     @NotNull(message = "Category is required")
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "category_id", nullable = false)
     private CategoryModel category;
 
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    public void setCategory(CategoryModel category) {
-        this.category = category;
-    }
 }

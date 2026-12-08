@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -30,6 +31,13 @@ public class JwtAuthenticationFilter
 
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        String path = request.getServletPath();
+        return path != null
+                && (path.equals("/api/v1/auth") || path.startsWith("/api/v1/auth/"));
     }
 
     @Override
@@ -82,13 +90,9 @@ public class JwtAuthenticationFilter
             }
 
         } catch (io.jsonwebtoken.JwtException |
-                 IllegalArgumentException ex) {
+                 IllegalArgumentException |
+                 AuthenticationException ex) {
             SecurityContextHolder.clearContext();
-//            authenticationEntryPoint.commence(
-//                    request,
-//                    response,
-//                    new BadCredentialsException("Invalid or expired token", ex)
-//            );
         }
 
         filterChain.doFilter(request, response);
