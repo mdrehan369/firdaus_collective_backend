@@ -60,9 +60,6 @@ public class JwtAuthenticationFilter
 
                 UserDetails userDetails =
                         userDetailsService.loadUserByUsername(email);
-                System.out.println(userDetails.getAuthorities());
-                System.out.println(AccountRole.ADMIN.name());
-//                System.out.println(AccountRole.ADMIN.name() == userDetails.getAuthorities()[0]);
 
                 if (jwtService.isTokenValid(token, userDetails)
                         && userDetails.isEnabled()) {

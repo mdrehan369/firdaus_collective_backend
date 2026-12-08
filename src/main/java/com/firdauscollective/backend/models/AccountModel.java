@@ -17,7 +17,9 @@ import java.time.LocalDateTime;
 @Getter
 @NoArgsConstructor
 @Entity
-@Table(name = "accounts")
+@Table(name = "accounts", indexes = {
+        @Index(name = "idx_account_email", unique = true, columnList = "email")
+})
 public class AccountModel {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -33,11 +35,6 @@ public class AccountModel {
     private String email;
 
     @Setter
-    @Column(unique = true, length = 15)
-    @Size(max = 15)
-    private String phoneNumber;
-
-    @Setter
     private String passwordHash;
 
     @Setter
@@ -49,6 +46,9 @@ public class AccountModel {
     @Size(min = 1, max = 100)
     @Column(length = 100)
     private String name;
+
+    @Setter
+    private String image;
 
     @Setter
     @Enumerated(EnumType.STRING)

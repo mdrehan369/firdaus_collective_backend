@@ -21,6 +21,9 @@ public class JwtService {
     @Value("${security.jwt.expiration-ms}")
     private long expiration;
 
+    @Value("${security.jwt.admin-token-expiration-ms}")
+    private long admin_token_expiration;
+
     private SecretKey getSigningKey() {
         byte[] keyBytes = Decoders.BASE64.decode(secret);
         return Keys.hmacShaKeyFor(keyBytes);
@@ -30,6 +33,19 @@ public class JwtService {
 
         Date now = new Date();
         Date expiry = new Date(now.getTime() + expiration);
+
+        return Jwts.builder()
+                .subject(userDetails.getUsername())
+                .issuedAt(now)
+                .expiration(expiry)
+                .signWith(getSigningKey())
+                .compact();
+    }
+
+    public String generateAdminToken(UserDetails userDetails) {
+
+        Date now = new Date();
+        Date expiry = new Date(now.getTime() + admin_token_expiration);
 
         return Jwts.builder()
                 .subject(userDetails.getUsername())

@@ -1,9 +1,6 @@
 package com.firdauscollective.backend.controllers.auth;
 
-import com.firdauscollective.backend.dtos.auth.CreateAccountRequest;
-import com.firdauscollective.backend.dtos.auth.CreateAccountResponse;
-import com.firdauscollective.backend.dtos.auth.LoginRequest;
-import com.firdauscollective.backend.dtos.auth.LoginResponse;
+import com.firdauscollective.backend.dtos.auth.*;
 import com.firdauscollective.backend.services.AuthService;
 import com.firdauscollective.backend.utils.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -29,13 +26,39 @@ public class AuthController {
         return new ApiResponse<>(HttpStatus.CREATED, "Created!", response);
     }
 
+    @PostMapping("/login/google")
+    public ApiResponse<ClientLoginResponse> loginWithGoogle(@Valid @RequestBody GoogleLoginRequest request) {
+        ClientLoginResponse response = this.authService.loginWithGoogle(request);
+        return new ApiResponse<>(
+                HttpStatus.OK,
+                "Logged in via google successfully!",
+                response
+        );
+    }
+
+    @PostMapping("/refresh")
+    public ApiResponse<ClientLoginResponse> refresh(@Valid @RequestBody RefreshAccessTokenRequest request) {
+        ClientLoginResponse response = this.authService.refresh(request);
+        return new ApiResponse<>(
+                HttpStatus.OK,
+                "Tokens generated successfully!",
+                response
+        );
+    }
+
     @PostMapping("/admin/login")
-    public ApiResponse<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
+    public ApiResponse<LoginResponse> adminLogin(@Valid @RequestBody LoginRequest request) {
         LoginResponse response = this.authService.adminLogin(request);
         return new ApiResponse<>(
                 HttpStatus.OK,
                 "Logged in successfully!",
                 response
         );
+    }
+
+    @PostMapping("/logout")
+    public ApiResponse logout(@Valid @RequestBody LogoutRequest request) {
+        this.authService.logout(request);
+        return new ApiResponse<>(HttpStatus.NO_CONTENT, "Deleted!", null);
     }
 }

@@ -5,3 +5,4 @@ public record LoginResponse(
         String tokenType,
         long expiresIn
 ) {}
+
