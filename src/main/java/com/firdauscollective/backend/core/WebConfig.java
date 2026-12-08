@@ -15,6 +15,10 @@ public class WebConfig implements WebMvcConfigurer {
                 HandlerTypePredicate.forBasePackage("com.firdauscollective.backend.controllers.admin")
         );
         configurer.addPathPrefix(
+                "/api/v1/auth",
+                HandlerTypePredicate.forBasePackage("com.firdauscollective.backend.controllers.auth")
+        );
+        configurer.addPathPrefix(
                 "/api/v1",
                 HandlerTypePredicate.forBasePackage("com.firdauscollective.backend.controllers.client")
         );
