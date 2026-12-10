@@ -33,6 +33,9 @@ public record ProductListingClientResponse(
         List<ProductColorResponse> productColors,
 
         @Schema(description = "Primary image URL", example = "https://ik.imagekit.io/example/coffee.jpg")
-        String imageUrl
+        String imageUrl,
+
+        @Schema(description = "Is this product wishlisted by user. Applicable only on login")
+        Boolean isWishlisted
 ) {
 }

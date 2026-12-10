@@ -3,6 +3,7 @@ package com.firdauscollective.backend.services;
 import com.firdauscollective.backend.core.exceptions.BadRequestException;
 import com.firdauscollective.backend.core.exceptions.ResourceAlreadyExistsException;
 import com.firdauscollective.backend.core.exceptions.ResourceNotFoundException;
+import com.firdauscollective.backend.core.exceptions.UnauthorizedRequestException;
 import com.firdauscollective.backend.dtos.category.CategorySummary;
 import com.firdauscollective.backend.dtos.category.SubCategorySummary;
 import com.firdauscollective.backend.dtos.common.PagedResponse;
@@ -13,12 +14,15 @@ import com.firdauscollective.backend.mappers.ProductMapper;
 import com.firdauscollective.backend.mappers.ProductVariantMapper;
 import com.firdauscollective.backend.models.*;
 import com.firdauscollective.backend.repositories.*;
+import com.firdauscollective.backend.security.AccountPrincipal;
 import com.firdauscollective.backend.utils.UtilityMethods;
-import jakarta.transaction.Transactional;
 import org.springframework.data.domain.Page;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 public class ProductService {
@@ -29,10 +33,12 @@ public class ProductService {
     private final CategoryRepository categoryRepository;
     private final AssetRepository assetRepository;
     private final SubCategoryRepository subCategoryRepository;
+    private final WishlistRepository wishlistRepository;
 
     private final ProductMapper productMapper;
     private final ProductVariantMapper productVariantMapper;
     private final ProductColorMapper productColorMapper;
+
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of("title", "createdAt", "minPrice");
     private static final String DEFAULT_SORT_FIELD = "createdAt";
 
@@ -42,6 +48,7 @@ public class ProductService {
             CategoryRepository categoryRepository,
             AssetRepository assetRepository,
             SubCategoryRepository subCategoryRepository,
+            WishlistRepository wishlistRepository,
             ProductMapper productMapper,
             ProductVariantMapper productVariantMapper,
             ProductColorMapper productColorMapper
@@ -51,6 +58,7 @@ public class ProductService {
         this.categoryRepository = categoryRepository;
         this.assetRepository = assetRepository;
         this.subCategoryRepository = subCategoryRepository;
+        this.wishlistRepository = wishlistRepository;
         this.productMapper = productMapper;
         this.productVariantMapper = productVariantMapper;
         this.productColorMapper = productColorMapper;
@@ -220,15 +228,68 @@ public class ProductService {
         }
     }
 
+    @Transactional(readOnly = true)
     public PagedResponse<ProductListingClientResponse> getClientProducts(PaginationRequest pagination) {
-        Page<ProductModel> productPage = this.productRepository.findByTitleContainsAndIsPublishedTrue(pagination.search(), pagination.toPageable(ALLOWED_SORT_FIELDS, DEFAULT_SORT_FIELD));
-        List<ProductListingClientResponse> items = productPage.getContent()
-                .stream()
+        Page<ProductModel> productPage = this.productRepository.findByTitleContainsAndIsPublishedTrue(
+                pagination.search(),
+                pagination.toPageable(ALLOWED_SORT_FIELDS, DEFAULT_SORT_FIELD)
+        );
+        List<ProductModel> products = productPage.getContent();
+        List<Long> productIds = products.stream().map(ProductModel::getId).toList();
+
+        boolean isAuthenticated = UtilityMethods.isAuthenticated();
+        List<WishlistModel> wishlists = List.of();
+
+        if(isAuthenticated) {
+            AccountPrincipal account = (AccountPrincipal) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+            wishlists = this.wishlistRepository.findByProduct_IdInAndAccount_Id(productIds, account.getAccountId());
+        }
+
+        Map<Long, List<ProductVariantResponse>> variantsByProductId = productIds.isEmpty()
+                ? Collections.emptyMap()
+                : this.productRepository.findVariantsByProductIds(productIds).stream()
+                        .collect(Collectors.groupingBy(
+                                variant -> variant.getProduct().getId(),
+                                Collectors.mapping(this.productVariantMapper::toResponse, Collectors.toList())
+                        ));
+
+        Map<Long, List<ProductColorResponse>> colorsByProductId = productIds.isEmpty()
+                ? Collections.emptyMap()
+                : this.productRepository.findColorsByProductIds(productIds).stream()
+                        .collect(Collectors.groupingBy(
+                                color -> color.getProduct().getId(),
+                                Collectors.mapping(this.productColorMapper::toResponse, Collectors.toList())
+                        ));
+
+        Map<Long, String> primaryImageByProductId = productIds.isEmpty()
+                ? Collections.emptyMap()
+                : this.productRepository.findPrimaryAssetsByProductIds(productIds).stream()
+                        .collect(Collectors.toMap(
+                                productAsset -> productAsset.getProduct().getId(),
+                                productAsset -> productAsset.getAsset().getUrl(),
+                                (existing, replacement) -> existing
+                        ));
+
+        Map<Long, Boolean> wishlistByProductId = productIds.isEmpty() || !isAuthenticated
+                ? Collections.emptyMap()
+                : wishlists.stream()
+                .collect(Collectors.toMap(
+                        wl -> wl.getProduct().getId(),
+                        wl -> true,
+                        (existing, replacement) -> existing
+                ));
+
+        List<ProductListingClientResponse> items = products.stream()
                 .map(p -> {
                     CategoryModel c = p.getCategory();
                     SubCategoryModel sc = p.getSubCategory();
 
-                    ProductAssetModel primaryImage = p.getProductAssets().stream().filter(ProductAssetModel::getIsPrimary).toList().get(0);
+//                    boolean wishlist = isAuthenticated && (finalWishlists.stream().filter(wl -> {
+//                        if (wl.getProduct().getId() == p.getId()) return true;
+//                        return false;
+//                    }).count() != 0);
+
+                    boolean wishlist = isAuthenticated ? wishlistByProductId.getOrDefault(p.getId(), false) : false;
 
                     return new ProductListingClientResponse(
                             p.getId(),
@@ -237,9 +298,10 @@ public class ProductService {
                             p.getMinPrice(),
                             new CategorySummary(c.getId(), c.getName(), c.getCreatedAt()),
                             new SubCategorySummary(sc.getId(), sc.getName(), sc.getCreatedAt()),
-                            p.getProductVariants().stream().map(pv -> this.productVariantMapper.toResponse(pv)).toList(),
-                            p.getProductColors().stream().map(pc -> this.productColorMapper.toResponse(pc)).toList(),
-                            primaryImage.getAsset().getUrl()
+                            variantsByProductId.getOrDefault(p.getId(), List.of()),
+                            colorsByProductId.getOrDefault(p.getId(), List.of()),
+                            primaryImageByProductId.get(p.getId()),
+                            wishlist
                     );
                 })
                 .toList();
@@ -264,5 +326,80 @@ public class ProductService {
         ProductModel product = productExists.get();
         return this.productMapper.toFullProduct(product);
     }
+
+    @Transactional(readOnly = true)
+    public PagedResponse<ProductListingClientResponse> getClientWishlistedProducts(PaginationRequest pagination) {
+
+        boolean isAuthenticated = UtilityMethods.isAuthenticated();
+        if(!isAuthenticated) throw new UnauthorizedRequestException("User needs to login to view their wishlists!");
+
+        AccountPrincipal account = (AccountPrincipal) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+
+        List<WishlistModel> wishlists = this.wishlistRepository.findByAccount_Id(account.getAccountId());
+
+        Page<ProductModel> productPage = this.productRepository.findByIdInAndTitleContainsAndIsPublishedTrue(
+                wishlists.stream().map(wl -> wl.getProduct().getId()).toList(),
+                pagination.search(),
+                pagination.toPageable(ALLOWED_SORT_FIELDS, DEFAULT_SORT_FIELD)
+        );
+        List<ProductModel> products = productPage.getContent();
+        List<Long> productIds = products.stream().map(ProductModel::getId).toList();
+
+        Map<Long, List<ProductVariantResponse>> variantsByProductId = productIds.isEmpty()
+                ? Collections.emptyMap()
+                : this.productRepository.findVariantsByProductIds(productIds).stream()
+                .collect(Collectors.groupingBy(
+                        variant -> variant.getProduct().getId(),
+                        Collectors.mapping(this.productVariantMapper::toResponse, Collectors.toList())
+                ));
+
+        Map<Long, List<ProductColorResponse>> colorsByProductId = productIds.isEmpty()
+                ? Collections.emptyMap()
+                : this.productRepository.findColorsByProductIds(productIds).stream()
+                .collect(Collectors.groupingBy(
+                        color -> color.getProduct().getId(),
+                        Collectors.mapping(this.productColorMapper::toResponse, Collectors.toList())
+                ));
+
+        Map<Long, String> primaryImageByProductId = productIds.isEmpty()
+                ? Collections.emptyMap()
+                : this.productRepository.findPrimaryAssetsByProductIds(productIds).stream()
+                .collect(Collectors.toMap(
+                        productAsset -> productAsset.getProduct().getId(),
+                        productAsset -> productAsset.getAsset().getUrl(),
+                        (existing, replacement) -> existing
+                ));
+
+        List<ProductListingClientResponse> items = products.stream()
+                .map(p -> {
+                    CategoryModel c = p.getCategory();
+                    SubCategoryModel sc = p.getSubCategory();
+
+                    return new ProductListingClientResponse(
+                            p.getId(),
+                            p.getTitle(),
+                            p.getSlug(),
+                            p.getMinPrice(),
+                            new CategorySummary(c.getId(), c.getName(), c.getCreatedAt()),
+                            new SubCategorySummary(sc.getId(), sc.getName(), sc.getCreatedAt()),
+                            variantsByProductId.getOrDefault(p.getId(), List.of()),
+                            colorsByProductId.getOrDefault(p.getId(), List.of()),
+                            primaryImageByProductId.get(p.getId()),
+                            true
+                    );
+                })
+                .toList();
+
+        return new PagedResponse<>(
+                items,
+                pagination.page(),
+                pagination.limit(),
+                productPage.getTotalElements(),
+                productPage.getTotalPages(),
+                productPage.hasNext(),
+                productPage.hasPrevious()
+        );
+    }
+
 
 }

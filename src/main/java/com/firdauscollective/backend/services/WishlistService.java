@@ -9,6 +9,7 @@ import com.firdauscollective.backend.repositories.AccountRepository;
 import com.firdauscollective.backend.repositories.ProductRepository;
 import com.firdauscollective.backend.repositories.WishlistRepository;
 import com.firdauscollective.backend.security.AccountPrincipal;
+import com.firdauscollective.backend.utils.UtilityMethods;
 import jakarta.transaction.Transactional;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -30,10 +31,12 @@ public class WishlistService {
 
     @Transactional
     public ToggleWishlistResponse toggleWishlist(Long productId) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if(!authentication.isAuthenticated())
+
+        boolean isAuthenticated = UtilityMethods.isAuthenticated();
+        if(!isAuthenticated)
             throw new UnauthorizedRequestException("User needs to login to use this resource");
 
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         AccountPrincipal account = (AccountPrincipal) authentication.getPrincipal();
 
         Long accId = account.getAccountId();
