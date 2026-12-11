@@ -7,6 +7,7 @@ import com.firdauscollective.backend.dtos.common.PagedResponse;
 import com.firdauscollective.backend.dtos.common.PaginationRequest;
 import com.firdauscollective.backend.dtos.subcategory.CreateSubCategoryRequest;
 import com.firdauscollective.backend.dtos.subcategory.SubCategoryResponse;
+import com.firdauscollective.backend.dtos.subcategory.UpdateSubCategoryRequest;
 import com.firdauscollective.backend.services.CategoryService;
 import com.firdauscollective.backend.utils.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -98,13 +99,17 @@ public class CategoryController {
     @Operation(
             operationId = "deleteCategory",
             summary = "Delete a category",
-            description = "Deletes a category and its subcategories by ID."
+            description = "Deletes a category and its subcategories by ID. Categories with attached products cannot be deleted."
     )
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(
                     responseCode = "204",
                     description = "Category deleted",
                     content = @Content),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "Products exist with this category",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class))),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(
                     responseCode = "404",
                     description = "Category not found",
@@ -145,5 +150,68 @@ public class CategoryController {
             @Valid @RequestBody CreateSubCategoryRequest request) {
         SubCategoryResponse created = this.categoryService.createSubCategory(categoryId, request);
         return new ApiResponse<>(HttpStatus.CREATED, "Created sub category successfully!", created);
+    }
+
+
+
+    @Operation(
+            operationId = "updateSubCategory",
+            summary = "Update a subcategory",
+            description = "Renames a subcategory. A blank name leaves the subcategory unchanged."
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Subcategory updated"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "Invalid request body",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "404",
+                    description = "Category or subcategory not found",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "409",
+                    description = "Subcategory name already exists in this category",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class)))
+    })
+    @PatchMapping("/{categoryId}/subcategories/{subCategoryId}")
+    public ApiResponse<SubCategoryResponse> updateSubCategory(
+            @Parameter(name = "categoryId", description = "Category identifier", example = "1", required = true)
+            @PathVariable int categoryId,
+            @Parameter(name = "subCategoryId", description = "Subcategory identifier", example = "1", required = true)
+            @PathVariable int subCategoryId,
+            @Valid @RequestBody UpdateSubCategoryRequest request) {
+        SubCategoryResponse response = this.categoryService.updateSubCategory(categoryId, subCategoryId, request);
+        return new ApiResponse<>(HttpStatus.OK, "Updated!", response);
+    }
+
+    @Operation(
+            operationId = "deleteSubCategory",
+            summary = "Delete a subcategory",
+            description = "Deletes a subcategory. Subcategories with attached products cannot be deleted."
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "204",
+                    description = "Subcategory deleted",
+                    content = @Content),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "Products exist with this subcategory",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "404",
+                    description = "Category or subcategory not found",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class)))
+    })
+    @DeleteMapping("/{categoryId}/subcategories/{subCategoryId}")
+    public ApiResponse deleteSubCategory(
+            @Parameter(name = "categoryId", description = "Category identifier", example = "1", required = true)
+            @PathVariable int categoryId,
+            @Parameter(name = "subCategoryId", description = "Subcategory identifier", example = "1", required = true)
+            @PathVariable int subCategoryId
+    ) {
+        this.categoryService.deleteSubCategory(categoryId, subCategoryId);
+        return new ApiResponse<>(HttpStatus.NO_CONTENT, "Deleted!", null);
     }
 }

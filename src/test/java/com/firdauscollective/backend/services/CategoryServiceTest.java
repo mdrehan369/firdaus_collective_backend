@@ -14,6 +14,7 @@ import com.firdauscollective.backend.mappers.CategoryMapper;
 import com.firdauscollective.backend.models.CategoryModel;
 import com.firdauscollective.backend.models.SubCategoryModel;
 import com.firdauscollective.backend.repositories.CategoryRepository;
+import com.firdauscollective.backend.repositories.ProductRepository;
 import com.firdauscollective.backend.repositories.SubCategoryRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -48,6 +49,9 @@ class CategoryServiceTest {
 
     @Mock
     private SubCategoryRepository subCategoryRepository;
+
+    @Mock
+    private ProductRepository productRepository;
 
     @Mock
     private CategoryMapper categoryMapper;

@@ -101,4 +101,8 @@ public interface ProductRepository extends JpaRepository<ProductModel, Long> {
     List<ProductAssetModel> findPrimaryAssetsByProductIds(@Param("productIds") Collection<Long> productIds);
 
     Optional<ProductModel> findBySlugAndIsPublishedTrue(String slug);
+
+    boolean existsByCategory_Id(int id);
+
+    boolean existsBySubCategory_Id(int id);
 }

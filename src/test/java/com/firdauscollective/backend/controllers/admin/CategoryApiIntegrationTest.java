@@ -1,7 +1,9 @@
 package com.firdauscollective.backend.controllers.admin;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.firdauscollective.backend.models.ProductModel;
 import com.firdauscollective.backend.repositories.CategoryRepository;
+import com.firdauscollective.backend.repositories.ProductRepository;
 import com.firdauscollective.backend.repositories.SubCategoryRepository;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManager;
@@ -16,6 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -45,6 +48,9 @@ class CategoryApiIntegrationTest {
 
     @Autowired
     private SubCategoryRepository subCategoryRepository;
+
+    @Autowired
+    private ProductRepository productRepository;
 
     @Autowired
     private EntityManager entityManager;
@@ -384,6 +390,170 @@ class CategoryApiIntegrationTest {
         assertThat(subCategoryRepository.existsByNameAndCategoryId("coffee", dessertsId)).isTrue();
     }
 
+    @Test
+    void updateSubCategory_updatesAndNormalizesName() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+
+        mockMvc.perform(patch(BASE_PATH + "/" + categoryId + "/subcategories/" + subCategoryId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json("  Tea  ")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Updated!"))
+                .andExpect(jsonPath("$.data.id").value(subCategoryId))
+                .andExpect(jsonPath("$.data.name").value("tea"));
+
+        assertThat(subCategoryRepository.existsByNameAndCategoryId("tea", categoryId)).isTrue();
+    }
+
+    @Test
+    void updateSubCategory_blankNameIsNoOp() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+
+        mockMvc.perform(patch(BASE_PATH + "/" + categoryId + "/subcategories/" + subCategoryId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json("   ")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("coffee"));
+    }
+
+    @Test
+    void updateSubCategory_sameNormalizedNameIsNoOp() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+
+        mockMvc.perform(patch(BASE_PATH + "/" + categoryId + "/subcategories/" + subCategoryId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json("  COFFEE  ")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("coffee"));
+    }
+
+    @Test
+    void updateSubCategory_returnsNotFoundForUnknownCategory() throws Exception {
+        mockMvc.perform(patch(BASE_PATH + "/999999/subcategories/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json("tea")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.title").value("Resource Not Found"))
+                .andExpect(jsonPath("$.errors.detail").value("Category not found!"));
+    }
+
+    @Test
+    void updateSubCategory_returnsNotFoundForUnknownSubcategory() throws Exception {
+        int categoryId = createCategory("beverages");
+
+        mockMvc.perform(patch(BASE_PATH + "/" + categoryId + "/subcategories/999999")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json("tea")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.title").value("Resource Not Found"))
+                .andExpect(jsonPath("$.errors.detail").value("Subcategory not found!"));
+    }
+
+    @Test
+    void updateSubCategory_rejectsDuplicateNameInSameCategory() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "tea");
+        createSubCategory(categoryId, "coffee");
+
+        mockMvc.perform(patch(BASE_PATH + "/" + categoryId + "/subcategories/" + subCategoryId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json("  COFFEE  ")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errors.title").value("Resource Conflict"))
+                .andExpect(jsonPath("$.errors.detail").value("Subcategory with this name already exists in this category!"));
+    }
+
+    @Test
+    void updateSubCategory_rejectsTooLongName() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+
+        mockMvc.perform(patch(BASE_PATH + "/" + categoryId + "/subcategories/" + subCategoryId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json("a".repeat(51))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.errors.name").value("Name must be less than 50 letters"));
+    }
+
+    @Test
+    void deleteSubCategory_removesSubcategory() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+
+        mockMvc.perform(delete(BASE_PATH + "/" + categoryId + "/subcategories/" + subCategoryId))
+                .andExpect(status().isNoContent());
+
+        entityManager.flush();
+        entityManager.clear();
+        assertThat(subCategoryRepository.findById(subCategoryId)).isEmpty();
+    }
+
+    @Test
+    void deleteSubCategory_returnsNotFoundForUnknownCategory() throws Exception {
+        mockMvc.perform(delete(BASE_PATH + "/999999/subcategories/1"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.title").value("Resource Not Found"))
+                .andExpect(jsonPath("$.errors.detail").value("Category not found!"));
+    }
+
+    @Test
+    void deleteSubCategory_returnsNotFoundForUnknownSubcategory() throws Exception {
+        int categoryId = createCategory("beverages");
+
+        mockMvc.perform(delete(BASE_PATH + "/" + categoryId + "/subcategories/999999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.title").value("Resource Not Found"))
+                .andExpect(jsonPath("$.errors.detail").value("Sub category not found!"));
+    }
+
+    @Test
+    void deleteSubCategory_rejectsSubcategoryFromAnotherCategory() throws Exception {
+        int beveragesId = createCategory("beverages");
+        int dessertsId = createCategory("desserts");
+        int subCategoryId = createSubCategory(beveragesId, "coffee");
+
+        mockMvc.perform(delete(BASE_PATH + "/" + dessertsId + "/subcategories/" + subCategoryId))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errors.title").value("Resource Not Found"))
+                .andExpect(jsonPath("$.errors.detail").value("Sub category not found!"));
+
+        assertThat(subCategoryRepository.findById(subCategoryId)).isPresent();
+    }
+
+    @Test
+    void deleteSubCategory_rejectsWhenProductsExist() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+        saveProduct(categoryId, subCategoryId);
+        entityManager.flush();
+
+        mockMvc.perform(delete(BASE_PATH + "/" + categoryId + "/subcategories/" + subCategoryId))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.title").value("Bad Request"))
+                .andExpect(jsonPath("$.errors.detail").value("Products exists with this sub category"));
+
+        assertThat(subCategoryRepository.findById(subCategoryId)).isPresent();
+    }
+
+    @Test
+    void deleteCategory_rejectsWhenProductsExist() throws Exception {
+        int categoryId = createCategory("beverages");
+        int subCategoryId = createSubCategory(categoryId, "coffee");
+        saveProduct(categoryId, subCategoryId);
+        entityManager.flush();
+
+        mockMvc.perform(delete(BASE_PATH + "/" + categoryId))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.title").value("Bad Request"))
+                .andExpect(jsonPath("$.errors.detail").value("Products exists with this category"));
+
+        assertThat(categoryRepository.findById(categoryId)).isPresent();
+    }
+
     private int createCategory(String name) throws Exception {
         String response = mockMvc.perform(post(BASE_PATH)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -406,6 +576,18 @@ class CategoryApiIntegrationTest {
                 .getContentAsString();
 
         return JsonPath.read(response, "$.data.id");
+    }
+
+    private void saveProduct(int categoryId, int subCategoryId) {
+        ProductModel product = new ProductModel();
+        product.setTitle("product-" + UUID.randomUUID().toString().substring(0, 8));
+        product.setSlug(UUID.randomUUID().toString().replace("-", "").substring(0, 12));
+        product.setIsPublished(true);
+        product.setDetails("Product for category deletion guard");
+        product.setMinPrice(100);
+        product.setCategory(categoryRepository.findById(categoryId).orElseThrow());
+        product.setSubCategory(subCategoryRepository.findById(subCategoryId).orElseThrow());
+        productRepository.save(product);
     }
 
     private String json(String name) throws Exception {
