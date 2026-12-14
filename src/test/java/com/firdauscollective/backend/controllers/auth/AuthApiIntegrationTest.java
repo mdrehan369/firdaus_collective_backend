@@ -1,9 +1,13 @@
 package com.firdauscollective.backend.controllers.auth;
 
+import com.firdauscollective.backend.dtos.auth.ClientAccountResponse;
 import com.firdauscollective.backend.dtos.auth.ClientLoginResponse;
 import com.firdauscollective.backend.dtos.auth.CreateAccountRequest;
 import com.firdauscollective.backend.dtos.auth.CreateAccountResponse;
 import com.firdauscollective.backend.dtos.auth.LoginResponse;
+import com.firdauscollective.backend.models.AccountModel;
+import com.firdauscollective.backend.repositories.AccountRepository;
+import com.firdauscollective.backend.security.AccountPrincipal;
 import com.firdauscollective.backend.security.JwtService;
 import com.firdauscollective.backend.services.AuthService;
 import com.firdauscollective.backend.services.CartService;
@@ -18,6 +22,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -39,6 +44,9 @@ class AuthApiIntegrationTest {
 
     @Autowired
     private JwtService jwtService;
+
+    @Autowired
+    private AccountRepository accountRepository;
 
     @MockitoBean
     private AuthService authService;
@@ -177,6 +185,58 @@ class AuthApiIntegrationTest {
     }
 
     @Test
+    void getCurrentUser_returnsProfile() throws Exception {
+        AccountModel account = new AccountModel();
+        account.setEmail("me@example.com");
+        account.setName("Me User");
+        account.setImage("https://example.com/me.png");
+        account.setRole(AccountRole.CUSTOMER);
+        account.setVerified(true);
+        account = accountRepository.save(account);
+
+        String token = jwtService.generateToken(new AccountPrincipal(account));
+        when(authService.getCurrUser()).thenReturn(
+                new ClientAccountResponse(account.getId(), "me@example.com", "Me User", "https://example.com/me.png", true)
+        );
+
+        mockMvc.perform(get(BASE_PATH + "/me")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Fetched!"))
+                .andExpect(jsonPath("$.data.email").value("me@example.com"))
+                .andExpect(jsonPath("$.data.name").value("Me User"))
+                .andExpect(jsonPath("$.data.image").value("https://example.com/me.png"))
+                .andExpect(jsonPath("$.data.id").value(account.getId().intValue()));
+    }
+
+    @Test
+    void getCurrentUser_requiresAuthentication() throws Exception {
+        mockMvc.perform(get(BASE_PATH + "/me"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void clientLogin_returnsTokens() throws Exception {
+        when(authService.loginWithPassword(any())).thenReturn(clientLoginResponse());
+
+        mockMvc.perform(post(BASE_PATH + "/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "jane@example.com",
+                                  "password": "secret"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Logged in successfully!"))
+                .andExpect(jsonPath("$.data.accessToken").value("access-token"))
+                .andExpect(jsonPath("$.data.refreshToken").value("refresh-token"))
+                .andExpect(jsonPath("$.data.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.data.expiresIn").value(900));
+    }
+
+    @Test
     void openApiDocs_describeAllAuthOperations() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
@@ -195,7 +255,16 @@ class AuthApiIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/v1/auth/admin/login'].post.responses['200']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/auth/admin/login'].post.responses['403'].content['*/*'].schema['$ref']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/auth/logout'].post.operationId").value("logout"))
-                .andExpect(jsonPath("$.paths['/api/v1/auth/logout'].post.responses['204']").exists());
+                .andExpect(jsonPath("$.paths['/api/v1/auth/logout'].post.responses['204']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/me'].get.operationId").value("getCurrentUser"))
+                .andExpect(jsonPath("$.paths['/api/v1/auth/me'].get.responses['200']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/me'].get.responses['401'].content['*/*'].schema['$ref']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/me'].get.security[0].bearerAuth").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/login'].post.operationId").value("clientLogin"))
+                .andExpect(jsonPath("$.paths['/api/v1/auth/login'].post.responses['200']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/login'].post.responses['400'].content['*/*'].schema['$ref']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/login'].post.responses['401'].content['*/*'].schema['$ref']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/login'].post.responses['403'].content['*/*'].schema['$ref']").exists());
     }
 
     private CreateAccountResponse createAccountResponse() {

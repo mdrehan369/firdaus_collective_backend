@@ -8,6 +8,6 @@ import jakarta.validation.constraints.Size;
 public record RefreshAccessTokenRequest(
         @Schema(description = "Refresh token issued at login", example = "c2VjdXJlLXJlZnJlc2gtdG9rZW4")
         @NotBlank
-        @Size(max = 48)
+        @Size(max = 150)
         String refreshToken
 ) {}

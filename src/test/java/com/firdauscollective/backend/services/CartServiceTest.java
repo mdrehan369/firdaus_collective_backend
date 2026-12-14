@@ -90,7 +90,7 @@ class CartServiceTest {
 
         when(cartRepository.findByAccount_Id(1L)).thenReturn(Optional.of(cart));
         when(cookieService.getGuestId(httpServletRequest)).thenReturn(Optional.empty());
-        when(cartItemRepository.findByCart_Id(10L)).thenReturn(List.of());
+        when(cartItemRepository.findByCart_IdAndProduct_IsPublishedTrue(10L)).thenReturn(List.of());
 
         FullCartResponse response = cartService.mergeCarts(httpServletRequest, httpServletResponse);
 
@@ -109,7 +109,7 @@ class CartServiceTest {
         when(cartRepository.findByAccount_Id(1L)).thenReturn(Optional.of(cart));
         when(cookieService.getGuestId(httpServletRequest)).thenReturn(Optional.of("missing-guest"));
         when(cartRepository.findByGuestId("missing-guest")).thenReturn(Optional.empty());
-        when(cartItemRepository.findByCart_Id(10L)).thenReturn(List.of());
+        when(cartItemRepository.findByCart_IdAndProduct_IsPublishedTrue(10L)).thenReturn(List.of());
 
         FullCartResponse response = cartService.mergeCarts(httpServletRequest, httpServletResponse);
 
@@ -140,8 +140,8 @@ class CartServiceTest {
         when(cartRepository.findByAccount_Id(1L)).thenReturn(Optional.of(accountCart));
         when(cookieService.getGuestId(httpServletRequest)).thenReturn(Optional.of("guest-id"));
         when(cartRepository.findByGuestId("guest-id")).thenReturn(Optional.of(guestCart));
-        when(cartItemRepository.findByCart_Id(10L)).thenReturn(List.of(accountItem));
-        when(cartItemRepository.findByCart_Id(20L)).thenReturn(List.of(matchingGuestItem, newGuestItem));
+        when(cartItemRepository.findByCart_IdAndProduct_IsPublishedTrue(10L)).thenReturn(List.of(accountItem));
+        when(cartItemRepository.findByCart_IdAndProduct_IsPublishedTrue(20L)).thenReturn(List.of(matchingGuestItem, newGuestItem));
         when(cartItemRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
         when(cartItemMapper.toFullResponse(any(CartItemModel.class)))
                 .thenAnswer(invocation -> fullResponse(invocation.getArgument(0)));
@@ -180,7 +180,7 @@ class CartServiceTest {
             return savedCart;
         });
         when(cookieService.getGuestId(httpServletRequest)).thenReturn(Optional.empty());
-        when(cartItemRepository.findByCart_Id(10L)).thenReturn(List.of());
+        when(cartItemRepository.findByCart_IdAndProduct_IsPublishedTrue(10L)).thenReturn(List.of());
 
         FullCartResponse response = cartService.mergeCarts(httpServletRequest, httpServletResponse);
 

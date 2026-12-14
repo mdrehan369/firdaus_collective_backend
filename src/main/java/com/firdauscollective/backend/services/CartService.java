@@ -99,7 +99,7 @@ public class CartService {
             }
         }
 
-        boolean isCartItemAlreadySelected = this.cartItemRepository.existsByProduct_IdAndVariant_IdAndColor_IdAndCart_Id(request.productId(), request.variantId(), request.colorId(), cart.getId());
+        boolean isCartItemAlreadySelected = this.cartItemRepository.existsByProduct_IdAndVariant_IdAndColor_IdAndCart_IdAndProduct_IsPublishedTrue(request.productId(), request.variantId(), request.colorId(), cart.getId());
         if(isCartItemAlreadySelected) throw new ResourceAlreadyExistsException("This cart item already exists in the cart");
 
         CartItemModel newCartItem = new CartItemModel();
@@ -134,7 +134,7 @@ public class CartService {
                 return new FullCartResponse(newCart.getId(), List.of());
             }
 
-            List<CartItemModel> cartItems = this.cartItemRepository.findByCart_Id(cart.get().getId());
+            List<CartItemModel> cartItems = this.cartItemRepository.findByCart_IdAndProduct_IsPublishedTrue(cart.get().getId());
             return new FullCartResponse(cart.get().getId(), cartItems.stream().map(this.cartItemMapper::toFullResponse).toList());
         } else {
             Optional<String> cookie = this.cookieService.getGuestId(httpServletRequest);
@@ -151,7 +151,7 @@ public class CartService {
             CartModel cart = this.cartRepository.findByGuestId(cookie.get()).orElseThrow(
                     () -> new BadRequestException("Invalid guest user!")
             );
-            List<CartItemModel> cartItems = this.cartItemRepository.findByCart_Id(cart.getId());
+            List<CartItemModel> cartItems = this.cartItemRepository.findByCart_IdAndProduct_IsPublishedTrue(cart.getId());
             return new FullCartResponse(cart.getId(), cartItems.stream().map(this.cartItemMapper::toFullResponse).toList());
         }
     }
@@ -226,8 +226,8 @@ public class CartService {
         if(guestCart.isEmpty() || Objects.equals(guestCart.get().getId(), cart.getId()))
             return this.toFullCartResponse(cart);
 
-        List<CartItemModel> loggedInCartItems = this.cartItemRepository.findByCart_Id(cart.getId());
-        List<CartItemModel> guestCartItems = this.cartItemRepository.findByCart_Id(guestCart.get().getId());
+        List<CartItemModel> loggedInCartItems = this.cartItemRepository.findByCart_IdAndProduct_IsPublishedTrue(cart.getId());
+        List<CartItemModel> guestCartItems = this.cartItemRepository.findByCart_IdAndProduct_IsPublishedTrue(guestCart.get().getId());
         List<CartItemModel> mergedItems = new ArrayList<>(loggedInCartItems);
         List<CartItemModel> newItems = new ArrayList<>();
 
@@ -266,7 +266,7 @@ public class CartService {
     }
 
     private FullCartResponse toFullCartResponse(CartModel cart) {
-        List<CartItemModel> cartItems = this.cartItemRepository.findByCart_Id(cart.getId());
+        List<CartItemModel> cartItems = this.cartItemRepository.findByCart_IdAndProduct_IsPublishedTrue(cart.getId());
         return new FullCartResponse(cart.getId(), cartItems.stream().map(this.cartItemMapper::toFullResponse).toList());
     }
 

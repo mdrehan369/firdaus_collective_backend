@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -149,5 +150,54 @@ public class AuthController {
     public ApiResponse logout(@Valid @RequestBody LogoutRequest request) {
         this.authService.logout(request);
         return new ApiResponse<>(HttpStatus.NO_CONTENT, "Deleted!", null);
+    }
+
+    @Operation(
+            operationId = "getCurrentUser",
+            summary = "Get current authenticated user",
+            description = "Returns the authenticated account profile. Requires a valid bearer access token."
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "User fetched successfully"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "401",
+                    description = "Missing or invalid access token",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class)))
+    })
+    @SecurityRequirement(name = "bearerAuth")
+    @GetMapping("/me")
+    public ApiResponse<ClientAccountResponse> getCurrUser() {
+        ClientAccountResponse response = this.authService.getCurrUser();
+        return new ApiResponse<>(HttpStatus.OK, "Fetched!", response);
+    }
+
+    @Operation(
+            operationId = "clientLogin",
+            summary = "Log in with email and password",
+            description = "Authenticates a customer account and returns an access token and refresh token. Temporary development endpoint."
+    )
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Logged in successfully"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "400",
+                    description = "Invalid login request",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "401",
+                    description = "Invalid email or password",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "403",
+                    description = "Account does not have customer access",
+                    content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class)))
+    })
+    @PostMapping("/login")
+    public ApiResponse<ClientLoginResponse> clientLogin(@Valid @RequestBody LoginRequest request) {
+        ClientLoginResponse response = this.authService.loginWithPassword(request);
+        return new ApiResponse<>(
+                HttpStatus.OK,
+                "Logged in successfully!",
+                response
+        );
     }
 }

@@ -9,6 +9,7 @@ import com.firdauscollective.backend.repositories.AccountRepository;
 import com.firdauscollective.backend.security.AccountPrincipal;
 import com.firdauscollective.backend.security.JwtService;
 import com.firdauscollective.backend.security.RefreshTokenService;
+import com.firdauscollective.backend.utils.UtilityMethods;
 import com.firdauscollective.backend.utils.enums.AccountRole;
 import com.firdauscollective.backend.utils.enums.OAuthProvider;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
@@ -167,5 +168,39 @@ public class AuthService {
 
     public void logout(LogoutRequest request) {
         this.refreshTokenService.logout(request.refreshToken());
+    }
+
+    public ClientAccountResponse getCurrUser() {
+        boolean isAuthenticated = UtilityMethods.isAuthenticated();
+        if(!isAuthenticated) throw new UnauthorizedRequestException("User not logged in");
+
+        AccountPrincipal account = (AccountPrincipal) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+        return this.accountMapper.toClientResponse(account.getAccount());
+    }
+
+    // temporary for development and debugging purpose
+    public ClientLoginResponse loginWithPassword(LoginRequest request) {
+
+        Authentication authentication =
+                authenticationManager.authenticate(
+                        new UsernamePasswordAuthenticationToken(
+                                request.email(),
+                                request.password()
+                        )
+                );
+
+        AccountPrincipal account = (AccountPrincipal) authentication.getPrincipal();
+        if(account.getAuthorities().contains(new SimpleGrantedAuthority(AccountRole.ADMIN.name())))
+            throw new ForbiddenRequestException("This user is not authorized for this endpoint!");
+
+        String accessToken = jwtService.generateToken(account);
+        String refreshToken = refreshTokenService.createRefreshToken(account.getAccount());
+
+        return new ClientLoginResponse(
+                accessToken,
+                refreshToken,
+                "Bearer",
+                admin_token_expiration / 1000
+        );
     }
 }

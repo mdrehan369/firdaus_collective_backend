@@ -37,6 +37,7 @@ public class JwtAuthenticationFilter
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getServletPath();
         return path != null
+                && (!path.equals("/api/v1/auth/me"))
                 && (path.equals("/api/v1/auth") || path.startsWith("/api/v1/auth/"));
     }
 

@@ -101,7 +101,7 @@ class ClientCartApiIntegrationTest {
         String guestId = guestCookie(result);
         CartModel cart = this.cartRepository.findByGuestId(guestId).orElseThrow();
         assertThat(cart.getAccount()).isNull();
-        assertThat(this.cartItemRepository.findByCart_Id(cart.getId())).hasSize(1);
+        assertThat(this.cartItemRepository.findByCart_IdAndProduct_IsPublishedTrue(cart.getId())).hasSize(1);
 
         mockMvc.perform(get(BASE_PATH).cookie(new Cookie(GUEST_COOKIE, guestId)))
                 .andExpect(status().isOk())
@@ -212,7 +212,7 @@ class ClientCartApiIntegrationTest {
 
         assertThat(this.cartRepository.findByGuestId(guestId)).isPresent();
         CartModel accountCart = this.cartRepository.findByAccount_Id(account.getId()).orElseThrow();
-        assertThat(this.cartItemRepository.findByCart_Id(accountCart.getId())).hasSize(1);
+        assertThat(this.cartItemRepository.findByCart_IdAndProduct_IsPublishedTrue(accountCart.getId())).hasSize(1);
 
         mockMvc.perform(get(BASE_PATH)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
@@ -370,7 +370,7 @@ class ClientCartApiIntegrationTest {
         flushAndClear();
         assertThat(this.cartRepository.findByGuestId(guestId)).isEmpty();
         assertThat(this.cartRepository.findById(guestCart.getId())).isEmpty();
-        assertThat(this.cartItemRepository.findByCart_Id(accountCart.getId())).hasSize(2);
+        assertThat(this.cartItemRepository.findByCart_IdAndProduct_IsPublishedTrue(accountCart.getId())).hasSize(2);
     }
 
     @Test
@@ -445,7 +445,7 @@ class ClientCartApiIntegrationTest {
     }
 
     private Long firstCartItemId(CartModel cart) {
-        List<CartItemModel> items = this.cartItemRepository.findByCart_Id(cart.getId());
+        List<CartItemModel> items = this.cartItemRepository.findByCart_IdAndProduct_IsPublishedTrue(cart.getId());
         assertThat(items).hasSize(1);
         return items.get(0).getId();
     }
