@@ -6,6 +6,7 @@ import com.firdauscollective.backend.dtos.auth.CreateAccountResponse;
 import com.firdauscollective.backend.dtos.auth.LoginResponse;
 import com.firdauscollective.backend.security.JwtService;
 import com.firdauscollective.backend.services.AuthService;
+import com.firdauscollective.backend.services.CartService;
 import com.firdauscollective.backend.utils.enums.AccountRole;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +42,9 @@ class AuthApiIntegrationTest {
 
     @MockitoBean
     private AuthService authService;
+
+    @MockitoBean
+    private CartService cartService;
 
     @Test
     void createAccount_isPublic() throws Exception {
@@ -118,6 +122,8 @@ class AuthApiIntegrationTest {
                 .andExpect(jsonPath("$.data.refreshToken").value("refresh-token"))
                 .andExpect(jsonPath("$.data.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.data.expiresIn").value(900));
+
+        verify(cartService).mergeCarts(any(), any());
     }
 
     @Test

@@ -20,6 +20,7 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -135,6 +136,15 @@ public class AuthService {
             account.setImage(image);
 
             account = this.accountRepository.save(account);
+
+            AccountPrincipal principal = new AccountPrincipal(account);
+            SecurityContextHolder.getContext().setAuthentication(
+                    new UsernamePasswordAuthenticationToken(
+                            principal,
+                            null,
+                            principal.getAuthorities()
+                    )
+            );
 
             String accessToken = jwtService.generateToken(new AccountPrincipal(account));
             String refreshToken = refreshTokenService.createRefreshToken(account);

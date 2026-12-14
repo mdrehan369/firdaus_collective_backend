@@ -2,6 +2,7 @@ package com.firdauscollective.backend.controllers.auth;
 
 import com.firdauscollective.backend.dtos.auth.*;
 import com.firdauscollective.backend.services.AuthService;
+import com.firdauscollective.backend.services.CartService;
 import com.firdauscollective.backend.utils.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -9,6 +10,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -21,9 +24,11 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
+    private final CartService cartService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, CartService cartService) {
         this.authService = authService;
+        this.cartService = cartService;
     }
 
     @Operation(
@@ -61,8 +66,10 @@ public class AuthController {
                     content = @Content(schema = @Schema(implementation = ApiResponse.Payload.class)))
     })
     @PostMapping("/login/google")
-    public ApiResponse<ClientLoginResponse> loginWithGoogle(@Valid @RequestBody GoogleLoginRequest request) {
+    public ApiResponse<ClientLoginResponse> loginWithGoogle(@Valid @RequestBody GoogleLoginRequest request, HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse) {
         ClientLoginResponse response = this.authService.loginWithGoogle(request);
+        this.cartService.mergeCarts(httpServletRequest, httpServletResponse);
+
         return new ApiResponse<>(
                 HttpStatus.OK,
                 "Logged in via google successfully!",

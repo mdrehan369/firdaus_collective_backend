@@ -54,6 +54,10 @@ public class AccountModel {
     @Enumerated(EnumType.STRING)
     private OAuthProvider oAuthProvider;
 
+    @OneToOne(orphanRemoval = true, mappedBy = "account", cascade = CascadeType.ALL)
+    @JoinColumn(unique = true, nullable = false, name = "cart_id")
+    private CartModel cart;
+
     @CreationTimestamp
     @Column(nullable = false, name = "created_at", updatable = false)
     private LocalDateTime createdAt;

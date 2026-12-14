@@ -1,6 +1,7 @@
 package com.firdauscollective.backend.security;
 
 import com.firdauscollective.backend.models.AccountModel;
+import lombok.Getter;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -10,6 +11,7 @@ import java.util.List;
 
 public class AccountPrincipal implements UserDetails {
 
+    @Getter
     private final AccountModel account;
 
     public AccountPrincipal(AccountModel account) {
