@@ -78,6 +78,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/auth/me").authenticated()
                         .requestMatchers("/api/v1/auth", "/api/v1/auth/**").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasAuthority(AccountRole.ADMIN.name())
+                        .requestMatchers("/api/v1/checkout/addresses", "/api/v1/checkout/addresses/**").authenticated()
                         .requestMatchers("/api/v1/**").permitAll()
                         .anyRequest().authenticated()
                 )

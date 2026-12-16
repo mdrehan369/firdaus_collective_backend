@@ -1,4 +1,6 @@
 package com.firdauscollective.backend.utils;
+import com.firdauscollective.backend.core.exceptions.UnauthorizedRequestException;
+import com.firdauscollective.backend.security.AccountPrincipal;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -21,6 +23,20 @@ public class UtilityMethods {
         return auth != null
                 && auth.isAuthenticated()
                 && !(auth instanceof AnonymousAuthenticationToken);
+    }
+
+    public static AccountPrincipal getCurrentAccount() {
+        var authentication = SecurityContextHolder
+                .getContext()
+                .getAuthentication();
+
+        if (authentication == null ||
+                !authentication.isAuthenticated() ||
+                !(authentication.getPrincipal() instanceof AccountPrincipal account)) {
+            throw new UnauthorizedRequestException("Unauthorized request");
+        }
+
+        return account;
     }
 
 }
