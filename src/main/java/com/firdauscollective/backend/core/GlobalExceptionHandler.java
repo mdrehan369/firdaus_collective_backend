@@ -89,6 +89,14 @@ public class GlobalExceptionHandler {
         return new ApiResponse<>("Forbidden Request", problem, HttpStatus.FORBIDDEN);
     }
 
+    @ExceptionHandler(UnprocessableException.class)
+    public ApiResponse<ProblemDetail> handleUnprocessableRequest(UnprocessableException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());
+        problem.setTitle("Unprocessable Request");
+        problem.setProperty("timestamp", Instant.now());
+        return new ApiResponse<>("Unprocessable Request", problem, HttpStatus.UNPROCESSABLE_ENTITY);
+    }
+
     @ExceptionHandler(Exception.class)
     public ApiResponse<ProblemDetail> handleUnhandledException(Exception ex) {
         log.error("Unhandled exception", ex);

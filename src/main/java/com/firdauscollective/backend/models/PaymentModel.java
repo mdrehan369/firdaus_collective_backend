@@ -1,11 +1,24 @@
 package com.firdauscollective.backend.models;
 
+import com.firdauscollective.backend.utils.enums.Currency;
+import com.firdauscollective.backend.utils.enums.PaymentProvider;
 import com.firdauscollective.backend.utils.enums.PaymentStatus;
 import jakarta.persistence.*;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Getter
+@Setter
+@NoArgsConstructor
 @Entity
 @Table(name = "payments")
 public class PaymentModel {
@@ -14,11 +27,15 @@ public class PaymentModel {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Valid
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "order_id", nullable = false)
     private OrderModel order;
 
-    private String provider;
+    @Enumerated(EnumType.STRING)
+    private PaymentProvider provider;
 
+    @NotBlank
     private String providerOrderId;
 
     private String providerPaymentId;
@@ -26,10 +43,18 @@ public class PaymentModel {
     @Enumerated(EnumType.STRING)
     private PaymentStatus status;
 
-    private BigDecimal amount;
+    @NotNull
+    @Positive
+    private Integer amount;
 
-    private String currency;
+    @Enumerated(EnumType.STRING)
+    private Currency currency;
 
+    @CreationTimestamp
+    @Column(nullable = false, name = "created_at", updatable = false)
     private LocalDateTime createdAt;
+
+    @UpdateTimestamp
+    @Column(nullable = false, name = "updated_at")
     private LocalDateTime updatedAt;
 }

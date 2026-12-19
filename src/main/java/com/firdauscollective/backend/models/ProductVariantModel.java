@@ -9,6 +9,8 @@ import jakarta.validation.constraints.PositiveOrZero;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.Check;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -18,6 +20,7 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @Entity
 @Table(name = "product_variants")
+@Check(constraints = "stock >= 0 and reserved_stock >= 0 and reserved_stock <= stock")
 public class ProductVariantModel {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -28,6 +31,12 @@ public class ProductVariantModel {
     @PositiveOrZero(message = "Stock cannot be negative")
     @Column(nullable = false)
     private Integer stock = 0;
+
+    @NotNull(message = "Reserved stock is required")
+    @PositiveOrZero(message = "Reserved stock cannot be negative")
+    @ColumnDefault("0")
+    @Column(nullable = false, name = "reserved_stock")
+    private Integer reservedStock = 0;
 
     @Setter
     @Positive(message = "Size must be greater than zero")
@@ -83,5 +92,9 @@ public class ProductVariantModel {
         this.price = price;
         this.size = size;
         this.stock = stock;
+    }
+
+    public void setReservedStock(Integer reservedStock) {
+        this.reservedStock = reservedStock;
     }
 }

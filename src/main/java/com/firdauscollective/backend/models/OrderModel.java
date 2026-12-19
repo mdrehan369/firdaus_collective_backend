@@ -1,5 +1,6 @@
 package com.firdauscollective.backend.models;
 
+import com.firdauscollective.backend.utils.enums.Currency;
 import com.firdauscollective.backend.utils.enums.OrderStatus;
 import com.firdauscollective.backend.utils.enums.PaymentStatus;
 import jakarta.persistence.*;
@@ -13,7 +14,6 @@ import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,19 +48,20 @@ public class OrderModel {
 
     @NotNull
     @PositiveOrZero
-    private BigDecimal subtotal;
+    private Integer subtotal;
 
     @PositiveOrZero
-    private BigDecimal discount;
+    private Integer discount;
 
     @PositiveOrZero
-    private BigDecimal shippingCharge;
+    private Integer shippingCharge;
 
     @NotNull
     @PositiveOrZero
-    private BigDecimal totalAmount;
+    private Integer totalAmount;
 
-    private String currency = "INR";
+    @Enumerated(EnumType.STRING)
+    private Currency currency = Currency.INR;
 
     // Shipping address snapshot
     @NotNull
