@@ -16,13 +16,17 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Getter
 @Setter
 @NoArgsConstructor
 @Entity
-@Table(name = "orders")
+@Table(name = "orders", indexes = {
+        @Index(name = "idx_order_number", columnList = "orderNumber", unique = true)
+})
 public class OrderModel {
 
     @Id
@@ -59,6 +63,10 @@ public class OrderModel {
     @NotNull
     @PositiveOrZero
     private Integer totalAmount;
+
+    @Valid
+    @OneToMany(fetch = FetchType.LAZY, mappedBy = "order", cascade = CascadeType.ALL)
+    private Set<PaymentModel> payments = new HashSet<>();
 
     @Enumerated(EnumType.STRING)
     private Currency currency = Currency.INR;

@@ -13,6 +13,6 @@ public record ClientAccountResponse(
         @Schema(description = "Profile image URL", example = "https://example.com/avatar.png", nullable = true)
         String image,
         @Schema(description = "Whether the account is verified", example = "true")
-        boolean isVarified
+        boolean isVerified
 ) {
 }

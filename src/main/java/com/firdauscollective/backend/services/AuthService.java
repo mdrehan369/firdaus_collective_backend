@@ -1,6 +1,7 @@
 package com.firdauscollective.backend.services;
 
 import com.firdauscollective.backend.core.exceptions.ForbiddenRequestException;
+import com.firdauscollective.backend.core.exceptions.InvalidCredentialsException;
 import com.firdauscollective.backend.core.exceptions.UnauthorizedRequestException;
 import com.firdauscollective.backend.dtos.auth.*;
 import com.firdauscollective.backend.mappers.AccountMapper;
@@ -18,6 +19,7 @@ import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.api.client.json.gson.GsonFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -82,13 +84,17 @@ public class AuthService {
 
     public LoginResponse adminLogin(LoginRequest request) {
 
-        Authentication authentication =
-                authenticationManager.authenticate(
-                        new UsernamePasswordAuthenticationToken(
-                                request.email(),
-                                request.password()
-                        )
-                );
+        Authentication authentication;
+        try {
+            authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(
+                            request.email(),
+                            request.password()
+                    )
+            );
+        } catch (BadCredentialsException ex) {
+            throw new InvalidCredentialsException("Invalid email or password");
+        }
 
         AccountPrincipal account = (AccountPrincipal) authentication.getPrincipal();
         if(!account.getAuthorities().contains(new SimpleGrantedAuthority(AccountRole.ADMIN.name())))
