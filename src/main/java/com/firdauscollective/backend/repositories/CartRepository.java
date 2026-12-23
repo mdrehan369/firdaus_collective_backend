@@ -16,4 +16,6 @@ public interface CartRepository extends JpaRepository<CartModel, Long> {
     @Modifying(flushAutomatically = true)
     @Query("delete from CartModel cart where cart.id = :cartId")
     int deleteByCartId(@Param("cartId") Long cartId);
+
+    long countByGuestIdNotNull();
 }

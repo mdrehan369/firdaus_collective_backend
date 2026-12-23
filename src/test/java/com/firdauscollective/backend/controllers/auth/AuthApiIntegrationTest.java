@@ -271,8 +271,6 @@ class AuthApiIntegrationTest {
         return new CreateAccountResponse(
                 1L,
                 "jane@example.com",
-                "hash",
-                null,
                 AccountRole.CUSTOMER,
                 "Jane",
                 true
